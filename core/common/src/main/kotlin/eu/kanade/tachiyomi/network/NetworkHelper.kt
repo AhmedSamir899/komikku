@@ -2,6 +2,12 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+// KMK -->
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareHostCooldown
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareSolveCoordinator
+import okhttp3.CacheControl
+import okhttp3.Interceptor
+// KMK <--
 import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
@@ -27,6 +33,67 @@ import kotlin.random.Random
 
     /* SY --> */ open /* SY <-- */val cookieJar = AndroidCookieJar()
 
+    // KMK -->
+    val cloudflareHostCooldown: CloudflareHostCooldown = CloudflareHostCooldown.Default.apply {
+        cooldownMsProvider = { preferences.cloudflareCooldownSeconds.get().coerceIn(0, 600) * 1000L }
+    }
+    val cloudflareSolveCoordinator: CloudflareSolveCoordinator = CloudflareSolveCoordinator.Default
+
+    private val httpCache: Cache by lazy {
+        val sizeMb = preferences.httpCacheSizeMb.get().toLong().coerceIn(32L, 2048L)
+        Cache(
+            directory = File(context.cacheDir, "network_cache"),
+            maxSize = sizeMb * 1024L * 1024L,
+        )
+    }
+
+    val httpCacheSizeBytes: Long
+        get() = try {
+            httpCache.size()
+        } catch (_: Throwable) {
+            0L
+        }
+
+    fun clearHttpCache(): Long {
+        val before = httpCacheSizeBytes
+        try {
+            httpCache.evictAll()
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e) { "Failed to clear HTTP cache" }
+        }
+        return before
+    }
+
+    private fun createCacheFallbackInterceptor(): Interceptor = Interceptor { chain ->
+        val request = chain.request()
+        if (!preferences.httpCacheFallbackEnabled.get() ||
+            request.method != "GET" ||
+            request.cacheControl.noStore ||
+            request.cacheControl.noCache ||
+            request.header("Authorization") != null
+        ) {
+            return@Interceptor chain.proceed(request)
+        }
+        try {
+            chain.proceed(request)
+        } catch (original: IOException) {
+            val cachedRequest = request.newBuilder()
+                .cacheControl(CacheControl.FORCE_CACHE)
+                .build()
+            val cached = try {
+                chain.proceed(cachedRequest)
+            } catch (_: IOException) {
+                throw original
+            }
+            if (cached.code == 504) {
+                cached.close()
+                throw original
+            }
+            cached
+        }
+    }
+    // KMK <--
+
     /**
      * Timeout in unit of seconds.
      */
@@ -44,15 +111,13 @@ import kotlin.random.Random
             .readTimeout(readTimeout, TimeUnit.SECONDS)
             .callTimeout(callTimeout, TimeUnit.SECONDS)
             // KMK <--
-            .cache(
-                Cache(
-                    directory = File(context.cacheDir, "network_cache"),
-                    maxSize = 5L * 1024 * 1024, // 5 MiB
-                ),
-            )
+            // KMK -->
+            .cache(httpCache)
+            // KMK <--
             .addInterceptor(UncaughtExceptionInterceptor())
             // KMK -->
             .addUserAgentInterceptors(::defaultUserAgentProvider)
+            .addInterceptor(createCacheFallbackInterceptor())
         // KMK <--
 
         // KMK -->
@@ -84,7 +149,16 @@ import kotlin.random.Random
     /* SY --> */ open /* SY <-- */ val client /* KMK --> */ by lazy /* KMK <-- */ {
         clientBuilder()
             .addInterceptor(
-                CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
+                // KMK -->
+                CloudflareInterceptor(
+                    context = context,
+                    cookieManager = cookieJar,
+                    defaultUserAgentProvider = ::defaultUserAgentProvider,
+                    networkPreferences = preferences,
+                    solveCoordinator = cloudflareSolveCoordinator,
+                    hostCooldown = cloudflareHostCooldown,
+                ),
+                // KMK <--
             )
             .build()
     }
@@ -99,7 +173,14 @@ import kotlin.random.Random
         callTimeout: Long = 120,
     ) = clientBuilder(connectTimeout, readTimeout, callTimeout)
         .addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
+            CloudflareInterceptor(
+                context = context,
+                cookieManager = cookieJar,
+                defaultUserAgentProvider = ::defaultUserAgentProvider,
+                networkPreferences = preferences,
+                solveCoordinator = cloudflareSolveCoordinator,
+                hostCooldown = cloudflareHostCooldown,
+            ),
         )
         .build()
 

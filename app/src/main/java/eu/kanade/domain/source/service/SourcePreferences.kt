@@ -157,6 +157,18 @@ class SourcePreferences(
     // KMK -->
     val relatedMangas: Preference<Boolean> = preferenceStore.getBoolean("related_mangas", true)
 
+    val browseCacheEnabled: Preference<Boolean> = preferenceStore.getBoolean("browse_cache_enabled", true)
+    val browseCacheDiskEnabled: Preference<Boolean> = preferenceStore.getBoolean("browse_cache_disk_enabled", true)
+    val browseCacheTtlMinutes: Preference<Int> = preferenceStore.getInt("browse_cache_ttl_minutes", 30)
+    val browseCacheMaxMemoryEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_memory_entries", 100)
+    val browseCacheMaxDiskEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_disk_entries", 200)
+
+    val dataSaverCoverEnabled: Preference<Boolean> = preferenceStore.getBoolean("data_saver_cover_enabled", false)
+    val dataSaverLibraryCovers: Preference<Boolean> = preferenceStore.getBoolean("data_saver_library_covers", false)
+    val dataSaverCoverMaxWidth: Preference<Int> = preferenceStore.getInt("data_saver_cover_max_width", 360)
+    val dataSaverCoverMaxHeight: Preference<Int> = preferenceStore.getInt("data_saver_cover_max_height", 540)
+    val dataSaverOutputFormat: Preference<String> = preferenceStore.getString("data_saver_output_format", "webp")
+
     companion object {
         const val PINNED_SOURCES_PREF_KEY = "pinned_catalogues"
     }

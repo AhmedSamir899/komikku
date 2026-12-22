@@ -35,6 +35,11 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+// KMK -->
+import tachiyomi.data.source.BrowseCache
+import tachiyomi.data.source.BrowseCacheKey
+import tachiyomi.data.source.BrowseKind
+// KMK <--
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.ConcurrentHashMap
@@ -48,6 +53,9 @@ abstract class SearchScreenModel(
     private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
     private val getManga: GetManga = Injekt.get(),
     private val preferences: SourcePreferences = Injekt.get(),
+    // KMK -->
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    // KMK <--
 ) : StateScreenModel<SearchScreenModel.State>(initialState) {
 
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
@@ -56,6 +64,8 @@ abstract class SearchScreenModel(
     // KMK -->
     // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
     private var lastSearchId = 0
+    // Holds the active results channel so switching source filters for the same query keeps queued results (PR #2093)
+    private var activeResultsChannel: Channel<Pair<Source, SearchItemResult>>? = null
     // KMK <--
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -189,6 +199,23 @@ abstract class SearchScreenModel(
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
 
+        // KMK -->
+        // Drain any already-queued results when switching sourceFilter for the same query (PR #2093)
+        val queuedSameQueryResults = if (sameQuery) {
+            val drained = mutableMapOf<Source, SearchItemResult>()
+            val channel = activeResultsChannel
+            if (channel != null) {
+                while (true) {
+                    drained += channel.tryReceive().getOrNull() ?: break
+                }
+            }
+            drained
+        } else {
+            emptyMap()
+        }
+        activeResultsChannel = null
+        // KMK <--
+
         searchJob?.cancel()
         // KMK -->
         val searchId = ++lastSearchId
@@ -198,15 +225,21 @@ abstract class SearchScreenModel(
 
         // Reuse previous results if possible
         if (sameQuery) {
-            val existingResults = state.value.items
-            updateItems(
-                sources
-                    .associateWith { existingResults[it] ?: SearchItemResult.Loading }
-                    .toPersistentMap(),
-                // KMK -->
-                searchId,
-                // KMK <--
-            )
+            // KMK -->
+            mutableState.update { currentState ->
+                val merged = sources.associateWith { source ->
+                    queuedSameQueryResults[source]
+                        ?: currentState.items[source]
+                        ?: SearchItemResult.Loading
+                }
+                currentState.copy(
+                    items = merged
+                        .toSortedMap(sortComparator(merged))
+                        .toPersistentMap(),
+                    searchId = searchId,
+                )
+            }
+            // KMK <--
         } else {
             updateItems(
                 sources
@@ -222,6 +255,7 @@ abstract class SearchScreenModel(
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
             val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
+            activeResultsChannel = results
             launch { collectResults(results, searchId) }
             // KMK <--
             sources.map { source ->
@@ -232,7 +266,17 @@ abstract class SearchScreenModel(
 
                     try {
                         val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query.sanitize(), source.getFilterList())
+                            // KMK -->
+                            val sanitized = query.sanitize()
+                            val filters = source.getFilterList()
+                            val cache = browseCache
+                            if (cache != null) {
+                                val key = BrowseCacheKey.of(source.id, BrowseKind.SEARCH, sanitized, filters, 1)
+                                cache.getOrFetch(key) { source.getSearchManga(1, sanitized, filters) }
+                            } else {
+                                source.getSearchManga(1, sanitized, filters)
+                            }
+                            // KMK <--
                         }
 
                         val titles = page.mangas

@@ -28,6 +28,9 @@ androidx-viewPager = "1.1.0"
 androidx-webkit = "1.16.0"
 androidx-work = "2.11.2"
 archive = "1.1.6"
+# KMK -->
+avifDecoder = "1.1.1.14d8e3c4"
+# KMK <--
 coil = "3.5.0"
 composeColorPicker = "1.2.0"
 composeGrid = "1.2.2"
@@ -121,6 +124,9 @@ androidx-viewPager = { module = "androidx.viewpager:viewpager", version.ref = "a
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit" }
 androidx-work = { module = "androidx.work:work-runtime", version.ref = "androidx-work" }
 archive = { module = "me.zhanghai.android.libarchive:library", version.ref = "archive" }
+# KMK -->
+avif-decoder = { module = "org.aomedia.avif.android:avif", version.ref = "avifDecoder" }
+# KMK <--
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-core = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }

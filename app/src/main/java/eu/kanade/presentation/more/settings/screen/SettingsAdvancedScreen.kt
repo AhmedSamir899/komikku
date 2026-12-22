@@ -17,6 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+// KMK -->
+import androidx.compose.runtime.mutableIntStateOf
+// KMK <--
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +51,12 @@ import eu.kanade.tachiyomi.data.updater.AppUpdateDownloadJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
+// KMK -->
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareHostCooldown
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareStrategy
+import exh.util.DataSaverFallbackRegistry
+// KMK <--
 import eu.kanade.tachiyomi.network.PREF_DOH_360
 import eu.kanade.tachiyomi.network.PREF_DOH_ADGUARD
 import eu.kanade.tachiyomi.network.PREF_DOH_ALIDNS
@@ -195,6 +204,9 @@ object SettingsAdvancedScreen : SearchableSettings {
             // SY -->
             // getDownloaderGroup(),
             getDataSaverGroup(),
+            // KMK -->
+            getCloudflareGroup(networkPreferences = networkPreferences),
+            // KMK <--
             getDeveloperToolsGroup(),
             // SY <--
         )
@@ -689,6 +701,11 @@ object SettingsAdvancedScreen : SearchableSettings {
 
     @Composable
     private fun getDataSaverGroup(): Preference.PreferenceGroup {
+        // KMK -->
+        val context = LocalContext.current
+        var skippedHostsSema by remember { mutableIntStateOf(0) }
+        val skippedHostsCount = remember(skippedHostsSema) { DataSaverFallbackRegistry.count() }
+        // KMK <--
         val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val dataSaver by sourcePreferences.dataSaver.collectAsState()
         return Preference.PreferenceGroup(
@@ -715,6 +732,51 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(SYMR.strings.data_saver_downloader),
                     enabled = dataSaver != DataSaver.NONE,
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.dataSaverCoverEnabled,
+                    title = stringResource(KMR.strings.pref_data_saver_cover_enabled),
+                    subtitle = stringResource(KMR.strings.pref_data_saver_cover_enabled_summary),
+                    enabled = dataSaver != DataSaver.NONE,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.dataSaverLibraryCovers,
+                    title = stringResource(KMR.strings.pref_data_saver_library_covers),
+                    subtitle = stringResource(KMR.strings.pref_data_saver_library_covers_summary),
+                    enabled = dataSaver != DataSaver.NONE,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = sourcePreferences.dataSaverCoverMaxWidth,
+                    entries = persistentMapOf(
+                        240 to "240×360",
+                        360 to "360×540",
+                        480 to "480×720",
+                        720 to "720×1080",
+                    ),
+                    title = stringResource(KMR.strings.pref_data_saver_cover_resolution),
+                    enabled = dataSaver != DataSaver.NONE,
+                    onValueChanged = { width ->
+                        val height = when (width) {
+                            240 -> 360
+                            480 -> 720
+                            720 -> 1080
+                            else -> 540
+                        }
+                        sourcePreferences.dataSaverCoverMaxHeight.set(height)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = sourcePreferences.dataSaverOutputFormat,
+                    entries = persistentMapOf(
+                        "webp" to "WebP",
+                        "jpeg" to "JPEG",
+                        "avif" to "AVIF",
+                    ),
+                    title = stringResource(KMR.strings.pref_data_saver_output_format),
+                    enabled = dataSaver != DataSaver.NONE,
+                ),
+                // KMK <--
                 Preference.PreferenceItem.SwitchPreference(
                     preference = sourcePreferences.dataSaverIgnoreJpeg,
                     title = stringResource(SYMR.strings.data_saver_ignore_jpeg),
@@ -760,9 +822,90 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(SYMR.strings.data_saver_color_bw),
                     enabled = dataSaver == DataSaver.BANDWIDTH_HERO,
                 ),
+                // KMK -->
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_data_saver_reset_hosts),
+                    subtitle = stringResource(KMR.strings.pref_data_saver_skipped_hosts, skippedHostsCount),
+                    onClick = {
+                        DataSaverFallbackRegistry.clear()
+                        skippedHostsSema++
+                        context.toast(KMR.strings.pref_data_saver_hosts_reset)
+                    },
+                ),
+                // KMK <--
             ),
         )
     }
+
+    // KMK -->
+    @Composable
+    private fun getCloudflareGroup(networkPreferences: NetworkPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val cooldown = remember { Injekt.get<CloudflareHostCooldown>() }
+        val autoResolveCoordinator = remember { Injekt.get<CaptchaAutoResolveCoordinator>() }
+        var cooldownSema by remember { mutableIntStateOf(0) }
+        val activeCooldowns = remember(cooldownSema) { cooldown.activeCooldownCount() }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(KMR.strings.pref_category_cloudflare),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.cloudflareStrategy,
+                    entries = persistentMapOf(
+                        CloudflareStrategy.MIHON to stringResource(KMR.strings.pref_cf_strategy_mihon),
+                        CloudflareStrategy.MANUAL to stringResource(KMR.strings.pref_cf_strategy_manual),
+                    ),
+                    title = stringResource(KMR.strings.pref_cf_strategy),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = networkPreferences.cloudflareAutoOpenWebView,
+                    title = stringResource(KMR.strings.pref_cf_auto_open_webview),
+                    subtitle = stringResource(KMR.strings.pref_cf_auto_open_webview_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.cloudflareCooldownSeconds,
+                    entries = persistentMapOf(
+                        15 to stringResource(KMR.strings.duration_seconds, 15),
+                        30 to stringResource(KMR.strings.duration_seconds, 30),
+                        60 to stringResource(KMR.strings.duration_seconds, 60),
+                        120 to stringResource(KMR.strings.duration_seconds, 120),
+                        300 to stringResource(KMR.strings.duration_seconds, 300),
+                    ),
+                    title = stringResource(KMR.strings.pref_cf_cooldown),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.cloudflareInteractiveGraceSeconds,
+                    entries = persistentMapOf(
+                        0 to stringResource(KMR.strings.duration_seconds, 0),
+                        4 to stringResource(KMR.strings.duration_seconds, 4),
+                        8 to stringResource(KMR.strings.duration_seconds, 8),
+                        12 to stringResource(KMR.strings.duration_seconds, 12),
+                    ),
+                    title = stringResource(KMR.strings.pref_cf_interactive_grace),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.cloudflareSolveTimeoutSeconds,
+                    entries = persistentMapOf(
+                        15 to stringResource(KMR.strings.duration_seconds, 15),
+                        30 to stringResource(KMR.strings.duration_seconds, 30),
+                        45 to stringResource(KMR.strings.duration_seconds, 45),
+                        60 to stringResource(KMR.strings.duration_seconds, 60),
+                    ),
+                    title = stringResource(KMR.strings.pref_cf_solve_timeout),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_cf_clear_cooldowns),
+                    subtitle = stringResource(KMR.strings.pref_cf_active_cooldowns, activeCooldowns),
+                    onClick = {
+                        autoResolveCoordinator.clearCooldowns()
+                        cooldownSema++
+                        context.toast(KMR.strings.pref_cf_cooldowns_cleared)
+                    },
+                ),
+            ),
+        )
+    }
+    // KMK <--
 
     @Composable
     private fun getDeveloperToolsGroup(): Preference.PreferenceGroup {

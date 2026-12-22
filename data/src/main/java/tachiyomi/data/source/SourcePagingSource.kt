@@ -20,21 +20,56 @@ class SourceSearchPagingSource(
     source: Source,
     private val query: String,
     private val filters: FilterList,
+    // KMK -->
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    private val bypassCache: Boolean = false,
+    // KMK <--
 ) : BaseSourcePagingSource(source) {
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        return source.getSearchManga(currentPage, query.sanitize(), filters)
+        // KMK -->
+        val sanitized = query.sanitize()
+        val cache = browseCache ?: return source.getSearchManga(currentPage, sanitized, filters)
+        val key = BrowseCacheKey.of(source.id, BrowseKind.SEARCH, sanitized, filters, currentPage)
+        return cache.getOrFetch(key, bypassCache = bypassCache) {
+            source.getSearchManga(currentPage, sanitized, filters)
+        }
+        // KMK <--
     }
 }
 
-class SourcePopularPagingSource(source: Source) : BaseSourcePagingSource(source) {
+class SourcePopularPagingSource(
+    source: Source,
+    // KMK -->
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    private val bypassCache: Boolean = false,
+    // KMK <--
+) : BaseSourcePagingSource(source) {
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        return source.getPopularManga(currentPage)
+        // KMK -->
+        val cache = browseCache ?: return source.getPopularManga(currentPage)
+        val key = BrowseCacheKey.of(source.id, BrowseKind.POPULAR, page = currentPage)
+        return cache.getOrFetch(key, bypassCache = bypassCache) {
+            source.getPopularManga(currentPage)
+        }
+        // KMK <--
     }
 }
 
-class SourceLatestPagingSource(source: Source) : BaseSourcePagingSource(source) {
+class SourceLatestPagingSource(
+    source: Source,
+    // KMK -->
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    private val bypassCache: Boolean = false,
+    // KMK <--
+) : BaseSourcePagingSource(source) {
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        return source.getLatestUpdates(currentPage)
+        // KMK -->
+        val cache = browseCache ?: return source.getLatestUpdates(currentPage)
+        val key = BrowseCacheKey.of(source.id, BrowseKind.LATEST, page = currentPage)
+        return cache.getOrFetch(key, bypassCache = bypassCache) {
+            source.getLatestUpdates(currentPage)
+        }
+        // KMK <--
     }
 }
 

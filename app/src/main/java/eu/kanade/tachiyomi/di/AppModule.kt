@@ -14,6 +14,17 @@ import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDriver
 import com.eygraber.sqldelight.androidx.driver.DefaultAndroidxSqliteConnectionFactory
 import com.eygraber.sqldelight.androidx.driver.FileProvider
 import eu.kanade.domain.track.store.DelayedTrackingStore
+// KMK -->
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.coil.avif.AVIF_MIB
+import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationPool
+import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareHostCooldown
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareSolveCoordinator
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import tachiyomi.data.source.BrowseCache
+// KMK <--
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -198,6 +209,36 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { BackupRestoreStatus() }
         addSingletonFactory { SyncStatus() }
         addSingletonFactory { LibraryUpdateStatus() }
+        addSingletonFactory {
+            val readerPreferences = get<ReaderPreferences>()
+            AvifAnimationPool(
+                budgetProvider = { readerPreferences.avifAnimationPoolSizeMb.get().toLong().coerceAtLeast(0L) * AVIF_MIB },
+            )
+        }
+        addSingletonFactory {
+            val sourcePreferences = get<SourcePreferences>()
+            BrowseCache(
+                cacheDir = app.cacheDir.resolve(BrowseCache.DIR_NAME),
+                context = app,
+                json = get(),
+                enabledProvider = { sourcePreferences.browseCacheEnabled.get() },
+                diskEnabledProvider = { sourcePreferences.browseCacheDiskEnabled.get() },
+                ttlMsProvider = { sourcePreferences.browseCacheTtlMinutes.get().toLong().coerceAtLeast(0L) * 60_000L },
+                maxMemoryEntriesProvider = { sourcePreferences.browseCacheMaxMemoryEntries.get().coerceIn(20, 500) },
+                maxDiskEntriesProvider = { sourcePreferences.browseCacheMaxDiskEntries.get().coerceIn(50, 1000) },
+            )
+        }
+        addSingletonFactory { CloudflareHostCooldown.Default }
+        addSingletonFactory { CloudflareSolveCoordinator.Default }
+        addSingletonFactory {
+            val networkHelper = get<NetworkHelper>()
+            val networkPreferences = get<NetworkPreferences>()
+            CaptchaAutoResolveCoordinator(
+                cookieJar = networkHelper.cookieJar,
+                networkPreferences = networkPreferences,
+                hostCooldown = networkHelper.cloudflareHostCooldown,
+            )
+        }
         // KMK <--
 
         // AM (CONNECTIONS) -->

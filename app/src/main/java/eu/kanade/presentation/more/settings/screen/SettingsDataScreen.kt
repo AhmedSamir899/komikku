@@ -63,6 +63,15 @@ import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.PagePreviewCache
+// KMK -->
+import android.text.format.Formatter
+import coil3.imageLoader
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import tachiyomi.data.source.BrowseCache
+// KMK <--
 import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -339,6 +348,14 @@ object SettingsDataScreen : SearchableSettings {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        // KMK -->
+        val networkPreferences = remember { Injekt.get<NetworkPreferences>() }
+        val networkHelper = remember { Injekt.get<NetworkHelper>() }
+        val readerPreferences = remember { Injekt.get<ReaderPreferences>() }
+        val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+        val browseCache = remember { Injekt.get<BrowseCache>() }
+        val browseCacheEnabled by sourcePreferences.browseCacheEnabled.collectAsState()
+        // KMK <--
 
         val chapterCache = remember { Injekt.get<ChapterCache>() }
         var cacheReadableSizeSema by remember { mutableIntStateOf(0) }
@@ -349,6 +366,20 @@ object SettingsDataScreen : SearchableSettings {
         var pagePreviewReadableSizeSema by remember { mutableIntStateOf(0) }
         val pagePreviewReadableSize = remember(pagePreviewReadableSizeSema) { pagePreviewCache.readableSize }
         // SY <--
+
+        // KMK -->
+        var httpCacheSema by remember { mutableIntStateOf(0) }
+        val httpCacheReadableSize = remember(httpCacheSema) {
+            Formatter.formatFileSize(context, networkHelper.httpCacheSizeBytes)
+        }
+        var coverCacheSema by remember { mutableIntStateOf(0) }
+        val coverCacheReadableSize = remember(coverCacheSema) {
+            Formatter.formatFileSize(context, context.imageLoader.diskCache?.size ?: 0L)
+        }
+        var browseCacheSema by remember { mutableIntStateOf(0) }
+        val browseCacheReadableSize = remember(browseCacheSema) { browseCache.readableSize }
+        val browseCacheCounts = remember(browseCacheSema) { browseCache.entryCounts() }
+        // KMK <--
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_storage_usage),
@@ -365,6 +396,106 @@ object SettingsDataScreen : SearchableSettings {
                     )
                 },
 
+                // KMK -->
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.httpCacheSizeMb,
+                    entries = persistentMapOf(
+                        32 to "32 MB",
+                        64 to "64 MB",
+                        128 to "128 MB",
+                        250 to "250 MB",
+                        512 to "512 MB",
+                        1024 to "1 GB",
+                        2048 to "2 GB",
+                    ),
+                    title = stringResource(KMR.strings.pref_http_cache_size),
+                    onValueChanged = {
+                        context.toast(MR.strings.requires_app_restart)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = networkPreferences.httpCacheFallbackEnabled,
+                    title = stringResource(KMR.strings.pref_http_cache_fallback),
+                    subtitle = stringResource(KMR.strings.pref_http_cache_fallback_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_clear_http_cache),
+                    subtitle = stringResource(MR.strings.used_cache, httpCacheReadableSize),
+                    onClick = {
+                        scope.launchNonCancellable {
+                            try {
+                                networkHelper.clearHttpCache()
+                                withUIContext {
+                                    context.toast(context.stringResource(MR.strings.cache_deleted, 1))
+                                    httpCacheSema++
+                                }
+                            } catch (e: Throwable) {
+                                logcat(LogPriority.ERROR, e)
+                                withUIContext { context.toast(MR.strings.cache_delete_error) }
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = networkPreferences.coverCacheSizeMb,
+                    entries = persistentMapOf(
+                        32 to "32 MB",
+                        64 to "64 MB",
+                        128 to "128 MB",
+                        256 to "256 MB",
+                        512 to "512 MB",
+                        1024 to "1 GB",
+                        2048 to "2 GB",
+                    ),
+                    title = stringResource(KMR.strings.pref_cover_cache_size),
+                    onValueChanged = {
+                        context.toast(MR.strings.requires_app_restart)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_clear_cover_cache),
+                    subtitle = stringResource(KMR.strings.pref_clear_cover_cache_summary, coverCacheReadableSize),
+                    onClick = {
+                        scope.launchNonCancellable {
+                            try {
+                                context.imageLoader.diskCache?.clear()
+                                withUIContext {
+                                    context.toast(context.stringResource(MR.strings.cache_deleted, 1))
+                                    coverCacheSema++
+                                }
+                            } catch (e: Throwable) {
+                                logcat(LogPriority.ERROR, e)
+                                withUIContext { context.toast(MR.strings.cache_delete_error) }
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.cacheSize,
+                    title = stringResource(SYMR.strings.reader_cache_size),
+                    subtitle = stringResource(SYMR.strings.reader_cache_size_summary),
+                    entries = persistentMapOf(
+                        "50" to "50 MB",
+                        "75" to "75 MB",
+                        "100" to "100 MB",
+                        "150" to "150 MB",
+                        "250" to "250 MB",
+                        "500" to "500 MB",
+                        "750" to "750 MB",
+                        "1000" to "1 GB",
+                        "1500" to "1.5 GB",
+                        "2000" to "2 GB",
+                        "2500" to "2.5 GB",
+                        "3000" to "3 GB",
+                        "3500" to "3.5 GB",
+                        "4000" to "4 GB",
+                        "4500" to "4.5 GB",
+                        "5000" to "5 GB",
+                    ),
+                ),
+                // KMK <--
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_chapter_cache),
                     subtitle = stringResource(MR.strings.used_cache, cacheReadableSize),
@@ -383,6 +514,21 @@ object SettingsDataScreen : SearchableSettings {
                         }
                     },
                 ),
+                // KMK -->
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.pagePreviewCacheSizeMb,
+                    entries = persistentMapOf(
+                        32 to "32 MB",
+                        64 to "64 MB",
+                        75 to "75 MB",
+                        128 to "128 MB",
+                        256 to "256 MB",
+                        512 to "512 MB",
+                        1024 to "1 GB",
+                    ),
+                    title = stringResource(KMR.strings.pref_page_preview_cache_size),
+                ),
+                // KMK <--
                 // SY -->
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(SYMR.strings.pref_clear_page_preview_cache),
@@ -407,6 +553,80 @@ object SettingsDataScreen : SearchableSettings {
                     preference = libraryPreferences.autoClearChapterCache,
                     title = stringResource(MR.strings.pref_auto_clear_chapter_cache),
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.browseCacheEnabled,
+                    title = stringResource(KMR.strings.pref_browse_cache_enabled),
+                    subtitle = stringResource(KMR.strings.pref_browse_cache_enabled_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.browseCacheDiskEnabled,
+                    title = stringResource(KMR.strings.pref_browse_cache_disk_enabled),
+                    subtitle = stringResource(KMR.strings.pref_browse_cache_disk_enabled_summary),
+                    enabled = browseCacheEnabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = sourcePreferences.browseCacheTtlMinutes,
+                    entries = persistentMapOf(
+                        5 to stringResource(KMR.strings.ttl_minutes, 5),
+                        15 to stringResource(KMR.strings.ttl_minutes, 15),
+                        30 to stringResource(KMR.strings.ttl_minutes, 30),
+                        60 to stringResource(KMR.strings.ttl_hours, 1),
+                        180 to stringResource(KMR.strings.ttl_hours, 3),
+                        720 to stringResource(KMR.strings.ttl_hours, 12),
+                        1440 to stringResource(KMR.strings.ttl_hours, 24),
+                    ),
+                    title = stringResource(KMR.strings.pref_browse_cache_ttl),
+                    enabled = browseCacheEnabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = sourcePreferences.browseCacheMaxMemoryEntries,
+                    entries = persistentMapOf(
+                        50 to stringResource(KMR.strings.pref_browse_cache_entries, 50),
+                        100 to stringResource(KMR.strings.pref_browse_cache_entries, 100),
+                        200 to stringResource(KMR.strings.pref_browse_cache_entries, 200),
+                        350 to stringResource(KMR.strings.pref_browse_cache_entries, 350),
+                        500 to stringResource(KMR.strings.pref_browse_cache_entries, 500),
+                    ),
+                    title = stringResource(KMR.strings.pref_browse_cache_memory_limit),
+                    enabled = browseCacheEnabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = sourcePreferences.browseCacheMaxDiskEntries,
+                    entries = persistentMapOf(
+                        50 to stringResource(KMR.strings.pref_browse_cache_entries, 50),
+                        100 to stringResource(KMR.strings.pref_browse_cache_entries, 100),
+                        200 to stringResource(KMR.strings.pref_browse_cache_entries, 200),
+                        500 to stringResource(KMR.strings.pref_browse_cache_entries, 500),
+                        1000 to stringResource(KMR.strings.pref_browse_cache_entries, 1000),
+                    ),
+                    title = stringResource(KMR.strings.pref_browse_cache_disk_limit),
+                    enabled = browseCacheEnabled,
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_clear_browse_cache),
+                    subtitle = stringResource(
+                        KMR.strings.pref_clear_browse_cache_summary,
+                        browseCacheReadableSize,
+                        browseCacheCounts.first,
+                        browseCacheCounts.second,
+                    ),
+                    onClick = {
+                        scope.launchNonCancellable {
+                            try {
+                                val deleted = browseCache.clear()
+                                withUIContext {
+                                    context.toast(context.stringResource(MR.strings.cache_deleted, deleted))
+                                    browseCacheSema++
+                                }
+                            } catch (e: Throwable) {
+                                logcat(LogPriority.ERROR, e)
+                                withUIContext { context.toast(MR.strings.cache_delete_error) }
+                            }
+                        }
+                    },
+                ),
+                // KMK <--
             ),
         )
     }

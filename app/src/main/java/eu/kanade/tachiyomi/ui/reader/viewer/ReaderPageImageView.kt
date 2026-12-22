@@ -19,6 +19,9 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.os.postDelayed
 import androidx.core.view.isVisible
 import coil3.BitmapImage
+// KMK -->
+import coil3.DrawableImage
+// KMK <--
 import coil3.asDrawable
 import coil3.dispose
 import coil3.imageLoader
@@ -178,10 +181,22 @@ open class ReaderPageImageView @JvmOverloads constructor(
     fun recycle() = pageView?.let {
         when (it) {
             is SubsamplingScaleImageView -> it.recycle()
-            is AppCompatImageView -> it.dispose()
+            is AppCompatImageView -> {
+                // KMK -->
+                (it.drawable as? Animatable)?.stop()
+                // KMK <--
+                it.dispose()
+            }
         }
         it.isVisible = false
     }
+
+    // KMK -->
+    override fun onDetachedFromWindow() {
+        (pageView as? AppCompatImageView)?.let { (it.drawable as? Animatable)?.stop() }
+        super.onDetachedFromWindow()
+    }
+    // KMK <--
 
     /**
      * Check if the image can be panned to the left
@@ -358,9 +373,34 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     .diskCachePolicy(CachePolicy.DISABLED)
                     .target(
                         onSuccess = { result ->
-                            val image = result as BitmapImage
-                            setImage(ImageSource.bitmap(image.bitmap))
-                            isVisible = true
+                            // KMK -->
+                            when (result) {
+                                is BitmapImage -> {
+                                    setImage(ImageSource.bitmap(result.bitmap))
+                                    isVisible = true
+                                }
+                                is DrawableImage -> {
+                                    val drawable = result.drawable
+                                    prepareAnimatedImageView()
+                                    (pageView as? AppCompatImageView)?.apply {
+                                        setImageDrawable(drawable)
+                                        (drawable as? Animatable)?.start()
+                                        isVisible = true
+                                    }
+                                    this@ReaderPageImageView.onImageLoaded()
+                                }
+                                else -> {
+                                    val drawable = result.asDrawable(context.resources)
+                                    prepareAnimatedImageView()
+                                    (pageView as? AppCompatImageView)?.apply {
+                                        setImageDrawable(drawable)
+                                        (drawable as? Animatable)?.start()
+                                        isVisible = true
+                                    }
+                                    this@ReaderPageImageView.onImageLoaded()
+                                }
+                            }
+                            // KMK <--
                         },
                     )
                     .listener(

@@ -5,6 +5,12 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
+// KMK -->
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationDeviceProfile
+import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationPool
+import eu.kanade.tachiyomi.util.system.toast
+// KMK <--
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
@@ -112,6 +118,9 @@ object SettingsReaderScreen : SearchableSettings {
             getActionsGroup(readerPreferences = readerPref),
             // SY -->
             getPageDownloadingGroup(readerPreferences = readerPref),
+            // KMK -->
+            getAvifGroup(readerPreferences = readerPref),
+            // KMK <--
             getForkSettingsGroup(readerPreferences = readerPref),
             // SY <--
         )
@@ -610,6 +619,85 @@ object SettingsReaderScreen : SearchableSettings {
             ),
         )
     }
+
+    // KMK -->
+    @Composable
+    private fun getAvifGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val avifEnabled by readerPreferences.avifDecoderEnabled.collectAsState()
+        val avifAnimated by readerPreferences.avifAnimatedEnabled.collectAsState()
+        val pool = remember { Injekt.get<AvifAnimationPool>() }
+        val profile = remember(context) { AvifAnimationDeviceProfile.from(context) }
+
+        val memoryEntries = buildMap {
+            put(0, stringResource(KMR.strings.pref_avif_memory_limit_auto, profile.recommendedMemoryLimitMb))
+            var mb = 16
+            while (mb <= profile.maxMemoryLimitMb) {
+                put(mb, "$mb MB")
+                mb += if (mb < 64) 16 else if (mb < 256) 32 else 64
+            }
+        }.toImmutableMap()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(KMR.strings.pref_category_avif),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.avifDecoderEnabled,
+                    title = stringResource(KMR.strings.pref_avif_decoder_enabled),
+                    subtitle = stringResource(KMR.strings.pref_avif_decoder_enabled_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.avifAnimatedEnabled,
+                    title = stringResource(KMR.strings.pref_avif_animated_enabled),
+                    subtitle = stringResource(KMR.strings.pref_avif_animated_enabled_summary),
+                    enabled = avifEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.avifAnimationAllowDownsampling,
+                    title = stringResource(KMR.strings.pref_avif_allow_downsampling),
+                    subtitle = stringResource(KMR.strings.pref_avif_allow_downsampling_summary),
+                    enabled = avifEnabled && avifAnimated,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.avifAnimationMemoryLimitMb,
+                    entries = memoryEntries,
+                    title = stringResource(KMR.strings.pref_avif_memory_limit),
+                    enabled = avifEnabled && avifAnimated,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.avifAnimationPoolSizeMb,
+                    entries = persistentMapOf(
+                        0 to stringResource(MR.strings.disabled),
+                        32 to "32 MB",
+                        64 to "64 MB",
+                        128 to "128 MB",
+                        256 to "256 MB",
+                        512 to "512 MB",
+                    ),
+                    title = stringResource(KMR.strings.pref_avif_pool_size),
+                    enabled = avifEnabled && avifAnimated,
+                    onValueChanged = {
+                        pool.trimToBudget()
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.avifPreferRgb565,
+                    title = stringResource(KMR.strings.pref_avif_prefer_rgb565),
+                    subtitle = stringResource(KMR.strings.pref_avif_prefer_rgb565_summary),
+                    enabled = avifEnabled,
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_avif_clear_pool),
+                    onClick = {
+                        pool.clear()
+                        context.toast(KMR.strings.pref_avif_pool_cleared)
+                    },
+                ),
+            ),
+        )
+    }
+    // KMK <--
 
     @Composable
     private fun getForkSettingsGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {

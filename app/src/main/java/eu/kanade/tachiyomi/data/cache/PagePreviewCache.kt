@@ -4,8 +4,19 @@ import android.content.Context
 import android.text.format.Formatter
 import com.jakewharton.disklrucache.DiskLruCache
 import eu.kanade.tachiyomi.source.PagePreviewPage
+// KMK -->
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+// KMK <--
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.saveTo
+// KMK -->
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+// KMK <--
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import okio.Source
@@ -26,7 +37,12 @@ import java.io.IOException
  * @param context the application context.
  * @constructor creates an instance of the page preview cache.
  */
-class PagePreviewCache(private val context: Context) {
+class PagePreviewCache(
+    private val context: Context,
+    // KMK -->
+    private val readerPreferences: ReaderPreferences = Injekt.get(),
+    // KMK <--
+) {
 
     companion object {
         /** Name of cache directory.  */
@@ -42,8 +58,23 @@ class PagePreviewCache(private val context: Context) {
     /** Google Json class used for parsing JSON files.  */
     private val json: Json by injectLazy()
 
+    // KMK -->
+    private val scope = CoroutineScope(Job() + Dispatchers.Main)
+
     /** Cache class used for cache management.  */
-    private var diskCache = setupDiskCache(75)
+    private var diskCache = setupDiskCache(readerPreferences.pagePreviewCacheSizeMb.get().toLong().coerceIn(32L, 1024L))
+
+    init {
+        readerPreferences.pagePreviewCacheSizeMb.changes()
+            .drop(1)
+            .onEach { sizeMb ->
+                val oldCache = diskCache
+                diskCache = setupDiskCache(sizeMb.toLong().coerceIn(32L, 1024L))
+                oldCache.close()
+            }
+            .launchIn(scope)
+    }
+    // KMK <--
 
     /**
      * Returns directory of cache.

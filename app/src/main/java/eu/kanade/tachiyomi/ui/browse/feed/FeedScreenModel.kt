@@ -12,6 +12,13 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.FeedItemUI
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
+// KMK -->
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareChallengeException
+import tachiyomi.data.source.BrowseCache
+import tachiyomi.data.source.BrowseCacheKey
+import tachiyomi.data.source.BrowseKind
+// KMK <--
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import exh.log.xLogE
 import kotlinx.collections.immutable.ImmutableList
@@ -70,6 +77,9 @@ open class FeedScreenModel(
     private val deleteFeedSavedSearchById: DeleteFeedSavedSearchById = Injekt.get(),
     // KMK -->
     private val reorderFeed: ReorderFeed = Injekt.get(),
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator? =
+        runCatching { Injekt.get<CaptchaAutoResolveCoordinator>() }.getOrNull(),
     // KMK <--
 ) : StateScreenModel<FeedScreenState>(FeedScreenState()) {
 
@@ -279,23 +289,35 @@ open class FeedScreenModel(
                     val page = try {
                         if (itemUI.source != null) {
                             withContext(coroutineDispatcher) {
-                                if (itemUI.savedSearch == null) {
-                                    // KMK -->
-                                    if (itemUI.source.supportsLatest) {
-                                        // KMK <--
-                                        itemUI.source.getLatestUpdates(1)
-                                        // KMK -->
+                                // KMK -->
+                                suspend fun fetchFeedPage(): eu.kanade.tachiyomi.source.model.MangasPage {
+                                    return if (itemUI.savedSearch == null) {
+                                        val kind = if (itemUI.source.supportsLatest) BrowseKind.LATEST else BrowseKind.POPULAR
+                                        val key = BrowseCacheKey.of(itemUI.source.id, kind, page = 1)
+                                        val fetcher: suspend () -> eu.kanade.tachiyomi.source.model.MangasPage = {
+                                            if (itemUI.source.supportsLatest) {
+                                                itemUI.source.getLatestUpdates(1)
+                                            } else {
+                                                itemUI.source.getPopularManga(1)
+                                            }
+                                        }
+                                        browseCache?.getOrFetch(key, fetcher = fetcher) ?: fetcher()
                                     } else {
-                                        itemUI.source.getPopularManga(1)
+                                        val sanitized = itemUI.savedSearch.query?.sanitize().orEmpty()
+                                        val filters = getFilterList(itemUI.savedSearch, itemUI.source)
+                                        val key = BrowseCacheKey.of(itemUI.source.id, BrowseKind.FEED, sanitized, filters, 1)
+                                        browseCache?.getOrFetch(key) {
+                                            itemUI.source.getSearchManga(1, sanitized, filters)
+                                        } ?: itemUI.source.getSearchManga(1, sanitized, filters)
                                     }
-                                    // KMK <--
-                                } else {
-                                    itemUI.source.getSearchManga(
-                                        1,
-                                        itemUI.savedSearch.query?.sanitize().orEmpty(),
-                                        getFilterList(itemUI.savedSearch, itemUI.source),
-                                    )
                                 }
+                                try {
+                                    fetchFeedPage()
+                                } catch (e: CloudflareChallengeException) {
+                                    val resolved = captchaAutoResolveCoordinator?.resolve(e.url, itemUI.source.id) == true
+                                    if (resolved) fetchFeedPage() else throw e
+                                }
+                                // KMK <--
                             }.mangas
                         } else {
                             emptyList()

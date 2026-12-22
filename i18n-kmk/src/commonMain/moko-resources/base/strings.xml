@@ -244,4 +244,67 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- Custom build: AVIF decoder -->
+    <string name="pref_category_avif">AVIF image decoding</string>
+    <string name="pref_avif_decoder_enabled">Use built-in libavif decoder</string>
+    <string name="pref_avif_decoder_enabled_summary">Uses libavif for crisp static and animated AVIF/AVIS images</string>
+    <string name="pref_avif_animated_enabled">Animate AVIF/AVIS images</string>
+    <string name="pref_avif_animated_enabled_summary">When off, animated AVIF files show only the first frame</string>
+    <string name="pref_avif_allow_downsampling">Downsample oversized animations</string>
+    <string name="pref_avif_allow_downsampling_summary">Scales large animated AVIFs down to fit the memory budget</string>
+    <string name="pref_avif_memory_limit">AVIF animation memory budget</string>
+    <string name="pref_avif_memory_limit_auto">Auto (%d MB)</string>
+    <string name="pref_avif_pool_size">AVIF animation pool size</string>
+    <string name="pref_avif_prefer_rgb565">Prefer RGB_565 for opaque AVIF</string>
+    <string name="pref_avif_prefer_rgb565_summary">Uses ~50% less RAM on opaque static AVIF images</string>
+    <string name="pref_avif_clear_pool">Clear AVIF animation pool</string>
+    <string name="pref_avif_pool_cleared">AVIF animation pool cleared</string>
+    <!-- Custom build: Cache management -->
+    <string name="pref_category_cache_http">HTTP network cache</string>
+    <string name="pref_http_cache_size">HTTP cache size</string>
+    <string name="pref_http_cache_fallback">Offline cache fallback (GET only)</string>
+    <string name="pref_http_cache_fallback_summary">Serves cached GET responses when a request fails offline; skips no-store and authenticated requests</string>
+    <string name="pref_clear_http_cache">Clear HTTP network cache</string>
+    <string name="pref_category_cache_covers">Cover &amp; thumbnail cache</string>
+    <string name="pref_cover_cache_size">Cover &amp; thumbnail cache size</string>
+    <string name="pref_clear_cover_cache">Clear cover &amp; thumbnail cache</string>
+    <string name="pref_clear_cover_cache_summary">Used: %s (library covers in covers/ are never cleared)</string>
+    <string name="pref_page_preview_cache_size">Page preview cache size</string>
+    <string name="pref_category_cache_browse">Browse &amp; search cache</string>
+    <string name="pref_browse_cache_enabled">Cache browse &amp; search results</string>
+    <string name="pref_browse_cache_enabled_summary">Speeds up revisiting Popular, Latest, Search, Global Search, and Feed</string>
+    <string name="pref_browse_cache_disk_enabled">Persist browse cache on disk</string>
+    <string name="pref_browse_cache_disk_enabled_summary">Keeps cached browse pages across app restarts</string>
+    <string name="pref_browse_cache_ttl">Browse cache TTL</string>
+    <string name="pref_browse_cache_memory_limit">Browse cache memory limit</string>
+    <string name="pref_browse_cache_disk_limit">Browse cache disk file limit</string>
+    <string name="pref_browse_cache_entries">%d entries</string>
+    <string name="pref_clear_browse_cache">Clear browse &amp; search cache</string>
+    <string name="pref_clear_browse_cache_summary">Used: %1$s (%2$d memory / %3$d disk entries)</string>
+    <string name="ttl_minutes">%d min</string>
+    <string name="ttl_hours">%d hr</string>
+    <!-- Custom build: Cover DataSaver -->
+    <string name="pref_data_saver_cover_enabled">Compress Browse &amp; Search covers</string>
+    <string name="pref_data_saver_cover_enabled_summary">Resizes and compresses non-library cover thumbnails via DataSaver</string>
+    <string name="pref_data_saver_library_covers">Compress library covers</string>
+    <string name="pref_data_saver_library_covers_summary">Keep off to store full-resolution covers for library entries</string>
+    <string name="pref_data_saver_cover_resolution">Cover max resolution</string>
+    <string name="pref_data_saver_output_format">DataSaver output format</string>
+    <string name="pref_data_saver_reset_hosts">Reset skipped DataSaver hosts</string>
+    <string name="pref_data_saver_skipped_hosts">%d host(s) skipped this session</string>
+    <string name="pref_data_saver_hosts_reset">Skipped DataSaver hosts cleared</string>
+    <!-- Custom build: Cloudflare / Challenge verification -->
+    <string name="pref_category_cloudflare">Cloudflare &amp; challenge verification</string>
+    <string name="pref_cf_strategy">Challenge strategy</string>
+    <string name="pref_cf_strategy_mihon">Auto WebView + Interactive fallback</string>
+    <string name="pref_cf_strategy_manual">Manual WebView only</string>
+    <string name="pref_cf_auto_open_webview">Auto-open WebView for interactive checks</string>
+    <string name="pref_cf_auto_open_webview_summary">Opens in-app WebView when foreground verification is needed and retries once solved</string>
+    <string name="pref_cf_cooldown">Host failure cooldown</string>
+    <string name="pref_cf_interactive_grace">Interactive challenge grace window</string>
+    <string name="pref_cf_solve_timeout">Off-screen solve timeout</string>
+    <string name="pref_cf_clear_cooldowns">Clear Cloudflare host cooldowns</string>
+    <string name="pref_cf_active_cooldowns">%d active host cooldown(s)</string>
+    <string name="pref_cf_cooldowns_cleared">Cloudflare host cooldowns cleared</string>
+    <string name="duration_seconds">%ds</string>
 </resources>

@@ -52,6 +52,14 @@ import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.coil.PagePreviewFetcher
 import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
+// KMK -->
+import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationDeviceProfile
+import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationPool
+import eu.kanade.tachiyomi.data.coil.avif.AvifImageDecoder
+import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+// KMK <--
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -105,6 +113,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     private val basePreferences: BasePreferences by injectLazy()
     private val privacyPreferences: PrivacyPreferences by injectLazy()
+    // KMK -->
+    private val avifAnimationPool: AvifAnimationPool by injectLazy()
+    private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator by injectLazy()
+    // KMK <--
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
@@ -219,6 +231,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         // KMK -->
         MangaCoverMetadata.load()
+        registerActivityLifecycleCallbacks(captchaAutoResolveCoordinator.lifecycleCallbacks)
         // KMK <--
 
         // Updates widget update
@@ -254,12 +267,34 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     override fun newImageLoader(context: Context): ImageLoader {
+        // KMK -->
+        val readerPreferences = Injekt.get<ReaderPreferences>()
+        val networkPreferences = Injekt.get<NetworkPreferences>()
+        val deviceProfile = AvifAnimationDeviceProfile.from(this)
+        val coverCacheMaxBytes = networkPreferences.coverCacheSizeMb.get().toLong().coerceIn(32L, 2048L) * 1024L * 1024L
+        // KMK <--
         return ImageLoader.Builder(this).apply {
             val callFactoryLazy = lazy { Injekt.get<NetworkHelper>().client }
             components {
                 // NetworkFetcher.Factory
                 add(OkHttpNetworkFetcherFactory(callFactoryLazy::value))
                 // Decoder.Factory
+                // KMK -->
+                add(
+                    AvifImageDecoder.Factory(
+                        enabledProvider = { readerPreferences.avifDecoderEnabled.get() },
+                        animatedEnabledProvider = { readerPreferences.avifAnimatedEnabled.get() },
+                        preferRgb565Provider = { readerPreferences.avifPreferRgb565.get() },
+                        policyProvider = {
+                            deviceProfile.toPolicy(
+                                configuredMb = readerPreferences.avifAnimationMemoryLimitMb.get(),
+                                allowDownsampling = readerPreferences.avifAnimationAllowDownsampling.get(),
+                            )
+                        },
+                        animationPool = avifAnimationPool,
+                    ),
+                )
+                // KMK <--
                 add(TachiyomiImageDecoder.Factory())
                 // Fetcher.Factory
                 add(BufferedSourceFetcher.Factory())
@@ -277,7 +312,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             diskCache(
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("image_cache"))
-                    .maxSizePercent(0.02)
+                    // KMK -->
+                    .maxSizeBytes(coverCacheMaxBytes)
+                    // KMK <--
                     .build(),
             )
 
@@ -321,6 +358,19 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         DiscordRPCService.stop(applicationContext)
         // <-- AM (DISCORD)
     }
+
+    // KMK -->
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        avifAnimationPool.onTrimMemory(level)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        avifAnimationPool.onLowMemory()
+    }
+    // KMK <--
 
     override fun getPackageName(): String {
         try {

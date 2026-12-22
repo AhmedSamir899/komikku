@@ -13,6 +13,14 @@ import coil3.getOrDefault
 import coil3.request.Options
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.ui.UiPreferences
+// KMK -->
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareChallengeException
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareHostCooldown
+import exh.util.DataSaver
+import exh.util.DataSaverFallbackRegistry
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+// KMK <--
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher.Companion.USE_CUSTOM_COVER_KEY
 import eu.kanade.tachiyomi.network.await
@@ -73,6 +81,7 @@ class MangaCoverFetcher(
     // KMK -->
     private val scope by lazy { CoroutineScope(Dispatchers.IO) }
     private val uiPreferences = Injekt.get<UiPreferences>()
+    private val sourcePreferences = Injekt.get<SourcePreferences>()
     private val themeCoverBased = uiPreferences.themeCoverBased.get()
     private val preloadLibraryColor = uiPreferences.preloadLibraryColor.get()
     // KMK <--
@@ -211,8 +220,24 @@ class MangaCoverFetcher(
     }
 
     private suspend fun executeNetworkRequest(): Response {
+        val originalUrl = url!!
+        // KMK -->
+        val originalHost = originalUrl.toHttpUrlOrNull()?.host
+        if (originalHost != null && CloudflareHostCooldown.Default.isInCooldown(originalHost)) {
+            throw CloudflareChallengeException(originalUrl, "Host is in Cloudflare cooldown")
+        }
+
         val client = sourceLazy.value?.client ?: callFactoryLazy.value
-        val response = client.newCall(newRequest()).await()
+        val requestUrl = resolveCoverRequestUrl(originalUrl)
+        val usingProxy = requestUrl != originalUrl
+        var response = client.newCall(newRequest(requestUrl)).await()
+
+        if (usingProxy && DataSaverFallbackRegistry.isProxyRejection(response.code, response.header("Content-Type"))) {
+            response.close()
+            DataSaverFallbackRegistry.block(originalUrl)
+            response = client.newCall(newRequest(originalUrl)).await()
+        }
+        // KMK <--
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
             response.close()
             throw IOException(response.message)
@@ -220,9 +245,37 @@ class MangaCoverFetcher(
         return response
     }
 
-    private fun newRequest(): Request {
+    // KMK -->
+    private fun resolveCoverRequestUrl(originalUrl: String): String {
+        val mode = sourcePreferences.dataSaver.get()
+        if (mode == SourcePreferences.DataSaver.NONE) return originalUrl
+        val eligible = if (isLibraryManga) {
+            sourcePreferences.dataSaverLibraryCovers.get()
+        } else {
+            sourcePreferences.dataSaverCoverEnabled.get()
+        }
+        if (!eligible) return originalUrl
+        val source = sourceLazy.value
+        if (source != null && source.id.toString() in sourcePreferences.dataSaverExcludedSources.get()) {
+            return originalUrl
+        }
+        if (DataSaverFallbackRegistry.isBlocked(originalUrl)) return originalUrl
+        val saver = if (source != null) {
+            DataSaver(source, sourcePreferences)
+        } else {
+            return originalUrl
+        }
+        return saver.compressCover(
+            imageUrl = originalUrl,
+            maxWidth = sourcePreferences.dataSaverCoverMaxWidth.get(),
+            maxHeight = sourcePreferences.dataSaverCoverMaxHeight.get(),
+        )
+    }
+    // KMK <--
+
+    private fun newRequest(targetUrl: String = url!!): Request {
         val request = Request.Builder().apply {
-            url(url!!)
+            url(targetUrl)
 
             val sourceHeaders = sourceLazy.value?.headers
             if (sourceHeaders != null) {

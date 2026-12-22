@@ -245,6 +245,17 @@ class ReaderPreferences(
     val archiveReaderMode: Preference<Int> = preferenceStore.getInt("archive_reader_mode", ArchiveReaderMode.LOAD_FROM_FILE)
     // SY <--
 
+    // KMK -->
+    val pagePreviewCacheSizeMb: Preference<Int> = preferenceStore.getInt("page_preview_cache_size_mb", 75)
+
+    val avifDecoderEnabled: Preference<Boolean> = preferenceStore.getBoolean("avif_decoder_enabled", true)
+    val avifAnimatedEnabled: Preference<Boolean> = preferenceStore.getBoolean("avif_animated_enabled", true)
+    val avifAnimationMemoryLimitMb: Preference<Int> = preferenceStore.getInt("avif_anim_memory_limit_mb", 0)
+    val avifAnimationAllowDownsampling: Preference<Boolean> = preferenceStore.getBoolean("avif_anim_allow_downsampling", true)
+    val avifAnimationPoolSizeMb: Preference<Int> = preferenceStore.getInt("avif_anim_pool_size_mb", 128)
+    val avifPreferRgb565: Preference<Boolean> = preferenceStore.getBoolean("avif_prefer_rgb565", false)
+    // KMK <--
+
     enum class FlashColor {
         BLACK,
         WHITE,

@@ -28,7 +28,9 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.komikku"
+        // KMK -->
+        applicationId = "app.komikku.custom"
+        // KMK <--
 
         versionCode = 82
         versionName = "1.14.2"
@@ -37,7 +39,9 @@ android {
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
         buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLatestCommitTime = false)}\"")
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
-        buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        // KMK -->
+        buildConfigField("boolean", "UPDATER_ENABLED", "false")
+        // KMK <--
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -297,6 +301,7 @@ dependencies {
 
     // KMK -->
     implementation(libs.androidx.palette)
+    implementation(libs.avif.decoder)
     implementation(libs.haze)
     implementation(libs.composeColorPicker)
     implementation(projects.flagkit)

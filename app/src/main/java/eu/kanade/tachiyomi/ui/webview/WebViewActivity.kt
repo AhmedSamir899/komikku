@@ -13,6 +13,9 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.network.NetworkHelper
+// KMK -->
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+// KMK <--
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.util.system.WebViewUtil
@@ -33,6 +36,10 @@ class WebViewActivity : BaseActivity() {
 
     private val sourceManager: SourceManager by injectLazy()
     private val network: NetworkHelper by injectLazy()
+    // KMK -->
+    private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator by injectLazy()
+    private var cfResolveKey: String? = null
+    // KMK <--
 
     private var assistUrl: String? = null
 
@@ -61,6 +68,9 @@ class WebViewActivity : BaseActivity() {
 
         val url = intent.extras?.getString(URL_KEY) ?: return
         assistUrl = url
+        // KMK -->
+        cfResolveKey = intent.extras?.getString(EXTRA_CF_RESOLVE_KEY)
+        // KMK <--
 
         var headers = emptyMap<String, String>()
         (sourceManager.get(intent.extras!!.getLong(SOURCE_KEY)) as? HttpSource)?.let { source ->
@@ -97,6 +107,12 @@ class WebViewActivity : BaseActivity() {
 
     // AM (DISCORD) -->
     override fun onDestroy() {
+        // KMK -->
+        cfResolveKey?.let { key ->
+            cfResolveKey = null
+            captchaAutoResolveCoordinator.notifyResolveClosed(key, assistUrl)
+        }
+        // KMK <--
         with(DiscordRPCService) {
             discordScope.launchIO { setScreen(this@WebViewActivity) }
         }
@@ -110,6 +126,12 @@ class WebViewActivity : BaseActivity() {
     }
 
     override fun finish() {
+        // KMK -->
+        cfResolveKey?.let { key ->
+            cfResolveKey = null
+            captchaAutoResolveCoordinator.notifyResolveClosed(key, assistUrl)
+        }
+        // KMK <--
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
@@ -144,13 +166,29 @@ class WebViewActivity : BaseActivity() {
         private const val URL_KEY = "url_key"
         private const val SOURCE_KEY = "source_key"
         private const val TITLE_KEY = "title_key"
+        // KMK -->
+        const val EXTRA_CF_RESOLVE_KEY = "cf_resolve_key"
+        // KMK <--
 
-        fun newIntent(context: Context, url: String, sourceId: Long? = null, title: String? = null): Intent {
+        fun newIntent(
+            context: Context,
+            url: String,
+            sourceId: Long? = null,
+            title: String? = null,
+            // KMK -->
+            resolveKey: String? = null,
+            // KMK <--
+        ): Intent {
             return Intent(context, WebViewActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(URL_KEY, url)
                 putExtra(SOURCE_KEY, sourceId)
                 putExtra(TITLE_KEY, title)
+                // KMK -->
+                if (resolveKey != null) {
+                    putExtra(EXTRA_CF_RESOLVE_KEY, resolveKey)
+                }
+                // KMK <--
             }
         }
     }

@@ -86,6 +86,9 @@ object ImageUtil {
                 Format.Webp -> type.isAnimated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 // Animated Heif on Android 11+
                 Format.Heif -> type.isAnimated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                // KMK -->
+                Format.Avif -> type.isAnimated
+                // KMK <--
                 else -> false
             }
         } catch (_: Exception) {

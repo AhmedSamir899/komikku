@@ -43,7 +43,7 @@ class ChapterCache(
     private val scope = CoroutineScope(Job() + Dispatchers.Main)
 
     /** Cache class used for cache management.  */
-    private var diskCache = setupDiskCache(readerPreferences.cacheSize.get().toLong())
+    private var diskCache = setupDiskCache(/* KMK --> */ readerPreferences.cacheSize.get().toLongOrNull() ?: 75L /* KMK <-- */)
 
     init {
         readerPreferences.cacheSize.changes()
@@ -51,7 +51,7 @@ class ChapterCache(
             .onEach {
                 // Save old cache for destruction later
                 val oldCache = diskCache
-                diskCache = setupDiskCache(it.toLong())
+                diskCache = setupDiskCache(/* KMK --> */ it.toLongOrNull() ?: 75L /* KMK <-- */)
                 oldCache.close()
             }
             .launchIn(scope)
@@ -235,6 +235,3 @@ private const val PARAMETER_APP_VERSION = 1
 
 /** The number of values per cache entry. Must be positive.  */
 private const val PARAMETER_VALUE_COUNT = 1
-
-/** The maximum number of bytes this cache should use to store.  */
-private const val PARAMETER_CACHE_SIZE = 100L * 1024 * 1024

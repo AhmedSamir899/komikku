@@ -22,6 +22,13 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getFilterListOrEmpty
 import eu.kanade.tachiyomi.source.model.FilterList
+// KMK -->
+import eu.kanade.tachiyomi.network.cloudflare.CaptchaAutoResolveCoordinator
+import eu.kanade.tachiyomi.network.cloudflare.CloudflareChallengeException
+import tachiyomi.data.source.BrowseCache
+import tachiyomi.data.source.BrowseCacheKey
+import tachiyomi.data.source.BrowseKind
+// KMK <--
 import eu.kanade.tachiyomi.source.online.all.MangaDex
 import eu.kanade.tachiyomi.ui.browse.feed.MaxFeedItems
 import eu.kanade.tachiyomi.util.system.toast
@@ -90,6 +97,9 @@ open class SourceFeedScreenModel(
     private val toggleIncognito: ToggleIncognito = Injekt.get(),
     private val extensionManager: ExtensionManager = Injekt.get(),
     sourcePreferences: SourcePreferences = Injekt.get(),
+    private val browseCache: BrowseCache? = runCatching { Injekt.get<BrowseCache>() }.getOrNull(),
+    private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator? =
+        runCatching { Injekt.get<CaptchaAutoResolveCoordinator>() }.getOrNull(),
     // KMK <--
 ) : StateScreenModel<SourceFeedState>(SourceFeedState()) {
 
@@ -225,15 +235,36 @@ open class SourceFeedScreenModel(
                 async {
                     val page = try {
                         withContext(coroutineDispatcher) {
-                            when (sourceFeed) {
-                                is SourceFeedUI.Browse -> source.getPopularManga(1)
-                                is SourceFeedUI.Latest -> source.getLatestUpdates(1)
-                                is SourceFeedUI.SourceSavedSearch -> source.getSearchManga(
-                                    page = 1,
-                                    query = sourceFeed.savedSearch.query?.sanitize().orEmpty(),
-                                    filters = getFilterList(sourceFeed.savedSearch, source),
-                                )
+                            // KMK -->
+                            suspend fun fetchSourceFeedPage(): eu.kanade.tachiyomi.source.model.MangasPage {
+                                return when (sourceFeed) {
+                                    is SourceFeedUI.Browse -> {
+                                        val key = BrowseCacheKey.of(source.id, BrowseKind.POPULAR, page = 1)
+                                        browseCache?.getOrFetch(key) { source.getPopularManga(1) }
+                                            ?: source.getPopularManga(1)
+                                    }
+                                    is SourceFeedUI.Latest -> {
+                                        val key = BrowseCacheKey.of(source.id, BrowseKind.LATEST, page = 1)
+                                        browseCache?.getOrFetch(key) { source.getLatestUpdates(1) }
+                                            ?: source.getLatestUpdates(1)
+                                    }
+                                    is SourceFeedUI.SourceSavedSearch -> {
+                                        val sanitized = sourceFeed.savedSearch.query?.sanitize().orEmpty()
+                                        val filters = getFilterList(sourceFeed.savedSearch, source)
+                                        val key = BrowseCacheKey.of(source.id, BrowseKind.FEED, sanitized, filters, 1)
+                                        browseCache?.getOrFetch(key) {
+                                            source.getSearchManga(page = 1, query = sanitized, filters = filters)
+                                        } ?: source.getSearchManga(page = 1, query = sanitized, filters = filters)
+                                    }
+                                }
                             }
+                            try {
+                                fetchSourceFeedPage()
+                            } catch (e: CloudflareChallengeException) {
+                                val resolved = captchaAutoResolveCoordinator?.resolve(e.url, source.id) == true
+                                if (resolved) fetchSourceFeedPage() else throw e
+                            }
+                            // KMK <--
                         }.mangas
                         // KMK -->
                         // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
