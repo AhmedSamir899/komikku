@@ -1,16 +1,26 @@
 package eu.kanade.tachiyomi.data.coil
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.palette.graphics.Palette
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata.setRatioAndColors
+import eu.kanade.tachiyomi.data.coil.avif.AvifImageDecoder
+import eu.kanade.tachiyomi.data.coil.avif.keepAvifInputReachable
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import okio.BufferedSource
+import org.aomedia.avif.android.AvifDecoder
+import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.MangaCover
 import uy.kohesive.injekt.injectLazy
 import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Object that holds info about a covers size ratio + dominant colors
@@ -89,40 +99,140 @@ object MangaCoverMetadata {
         if (!needsColorUpdate(mangaCover, onlyDominantColor, force)) return
 
         val options = BitmapFactory.Options().apply { inSampleSize = SUB_SAMPLE }
+        // KMK -->
+        var outWidth = -1
+        var outHeight = -1
 
-        val bitmap = if (bufferedSource != null) {
-            bufferedSource.inputStream().use { inputStream ->
-                BitmapFactory.decodeStream(
-                    inputStream,
-                    null,
-                    options,
-                )
+        val bitmap: Bitmap? = if (bufferedSource != null) {
+            val isAvif = runCatching {
+                bufferedSource.peek().inputStream().use {
+                    ImageUtil.findImageType(it) == ImageUtil.ImageType.AVIF
+                }
+            }.getOrDefault(false)
+            if (isAvif) {
+                decodeAvifCoverForMetadata(bufferedSource = bufferedSource, ogFile = null)?.also {
+                    outWidth = it.srcWidth
+                    outHeight = it.srcHeight
+                }?.bitmap
+            } else {
+                bufferedSource.inputStream().use { inputStream ->
+                    BitmapFactory.decodeStream(inputStream, null, options)
+                }.also {
+                    outWidth = options.outWidth
+                    outHeight = options.outHeight
+                }
             }
         } else {
             val file = ogFile
                 ?: coverCache.getCustomCoverFile(mangaCover.mangaId).takeIf { it.exists() }
                 ?: coverCache.getCoverFile(mangaCover.url)
             if (file == null || !file.exists()) return
-            // if the file exists and there was still an error then the file is corrupted
-            BitmapFactory.decodeFile(file.path, options)
+            val isAvif = runCatching {
+                ImageUtil.findImageType { file.inputStream() } == ImageUtil.ImageType.AVIF
+            }.getOrDefault(false)
+            if (isAvif) {
+                decodeAvifCoverForMetadata(bufferedSource = null, ogFile = file)?.also {
+                    outWidth = it.srcWidth
+                    outHeight = it.srcHeight
+                }?.bitmap
+            } else {
+                // if the file exists and there was still an error then the file is corrupted
+                BitmapFactory.decodeFile(file.path, options).also {
+                    outWidth = options.outWidth
+                    outHeight = options.outHeight
+                }
+            }
         }
 
         bitmap?.let {
-            Palette.from(it).generate { palette ->
-                if (palette == null) return@generate
+            try {
+                // Use synchronous generate() since we are already on Dispatchers.IO,
+                // ensuring the bitmap is not recycled while an async task reads it
+                val palette = Palette.from(it).generate()
                 if (mangaCover.isMangaFavorite) {
                     palette.dominantSwatch?.let { swatch ->
                         mangaCover.dominantCoverColors = swatch.rgb to swatch.titleTextColor
                     }
                 }
-                val vibrantCoverColor = palette.getBestColor() ?: return@generate
-                mangaCover.vibrantCoverColor = vibrantCoverColor
+                val vibrantCoverColor = palette.getBestColor()
+                if (vibrantCoverColor != null) {
+                    mangaCover.vibrantCoverColor = vibrantCoverColor
+                }
+            } finally {
+                if (!it.isRecycled) it.recycle()
             }
         }
-        if (mangaCover.isMangaFavorite && options.outWidth != -1 && options.outHeight != -1) {
-            mangaCover.ratio = options.outWidth / options.outHeight.toFloat()
+        if (mangaCover.isMangaFavorite && outWidth > 0 && outHeight > 0) {
+            mangaCover.ratio = outWidth / outHeight.toFloat()
+        }
+        // KMK <--
+    }
+
+    // KMK -->
+    private data class DecodedCoverMetadata(
+        val bitmap: Bitmap,
+        val srcWidth: Int,
+        val srcHeight: Int,
+    )
+
+    private fun decodeAvifCoverForMetadata(
+        bufferedSource: BufferedSource?,
+        ogFile: File?,
+    ): DecodedCoverMetadata? {
+        return try {
+            val buffer: ByteBuffer = if (ogFile != null) {
+                val len = ogFile.length()
+                if (len <= 0L || len > MAX_AVIF_METADATA_BYTES) return null
+                FileInputStream(ogFile).use { fis ->
+                    fis.channel.map(FileChannel.MapMode.READ_ONLY, 0L, len)
+                }
+            } else if (bufferedSource != null) {
+                val bytes = bufferedSource.use { it.readByteArray() }
+                if (bytes.isEmpty() || bytes.size.toLong() > MAX_AVIF_METADATA_BYTES) return null
+                ByteBuffer.allocateDirect(bytes.size).apply {
+                    put(bytes)
+                    flip()
+                }
+            } else {
+                return null
+            }
+
+            val decoder = AvifDecoder.create(buffer, AvifImageDecoder.THUMBNAIL_DECODER_THREADS) ?: return null
+            val srcWidth = decoder.width
+            val srcHeight = decoder.height
+            if (srcWidth <= 0 || srcHeight <= 0) {
+                decoder.release()
+                keepAvifInputReachable(buffer)
+                return null
+            }
+            val raw = Bitmap.createBitmap(srcWidth, srcHeight, Bitmap.Config.ARGB_8888)
+            val status = try {
+                decoder.nextFrame(raw)
+            } finally {
+                decoder.release()
+                keepAvifInputReachable(buffer)
+            }
+            if (status != 0) {
+                raw.recycle()
+                return null
+            }
+            val maxDim = max(srcWidth, srcHeight)
+            val thumb = if (maxDim > PALETTE_MAX_DIMENSION) {
+                val scale = PALETTE_MAX_DIMENSION.toFloat() / maxDim.toFloat()
+                val dstW = (srcWidth * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (srcHeight * scale).roundToInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(raw, dstW, dstH, true)
+                if (scaled !== raw) raw.recycle()
+                scaled
+            } else {
+                raw
+            }
+            DecodedCoverMetadata(thumb, srcWidth, srcHeight)
+        } catch (_: Throwable) {
+            null
         }
     }
+    // KMK <--
 
     /**
      * Whether [setRatioAndColors] would actually decode the cover's bitmap to extract colors:
@@ -158,4 +268,8 @@ object MangaCoverMetadata {
     }
 
     private const val SUB_SAMPLE = 4
+    // KMK -->
+    private const val PALETTE_MAX_DIMENSION = 128
+    private const val MAX_AVIF_METADATA_BYTES = 16L * 1024L * 1024L
+    // KMK <--
 }

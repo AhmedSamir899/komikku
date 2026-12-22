@@ -101,10 +101,14 @@ class AvifAnimationPool(
 
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
+        val budget = budgetProvider().coerceAtLeast(0L)
         when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
                 level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> clear()
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> trimToBudget(budget / 4L)
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> trimToBudget(budget / 2L)
         }
     }
 

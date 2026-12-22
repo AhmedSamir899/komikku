@@ -24,6 +24,9 @@ import androidx.core.graphics.green
 import androidx.core.graphics.red
 import androidx.exifinterface.media.ExifInterface
 import com.hippo.unifile.UniFile
+// KMK -->
+import eu.kanade.tachiyomi.util.system.DeviceUtil
+// KMK <--
 import eu.kanade.tachiyomi.util.system.GLUtil
 import logcat.LogPriority
 import okio.Buffer
@@ -369,17 +372,28 @@ object ImageUtil {
     }
 
     fun canUseHardwareBitmap(imageSource: BufferedSource): Boolean {
-        return with(extractImageOptions(imageSource)) {
-            canUseHardwareBitmap(outWidth, outHeight)
+        // KMK -->
+        if (HARDWARE_BITMAP_UNSUPPORTED || hardwareBitmapThreshold <= 0) return false
+        val options = extractImageOptions(imageSource)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return false
+        // MIUI hardware bitmaps stall or artifact with AVIF images
+        if (DeviceUtil.isMiui && findImageType(imageSource.peek().inputStream()) == ImageType.AVIF) {
+            return false
         }
+        return canUseHardwareBitmap(options.outWidth, options.outHeight)
+        // KMK <--
     }
 
     var hardwareBitmapThreshold: Int = GLUtil.SAFE_TEXTURE_LIMIT
 
-    private fun canUseHardwareBitmap(width: Int, height: Int): Boolean {
+    // KMK -->
+    fun canUseHardwareBitmap(width: Int, height: Int): Boolean {
         if (HARDWARE_BITMAP_UNSUPPORTED) return false
+        if (hardwareBitmapThreshold <= 0) return false
+        if (width <= 0 || height <= 0) return false
         return maxOf(width, height) <= hardwareBitmapThreshold
     }
+    // KMK <--
 
     /**
      * Algorithm for determining what background to accompany a comic/manga page

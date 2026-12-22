@@ -461,10 +461,12 @@ object SettingsAdvancedScreen : SearchableSettings {
                     preference = basePreferences.hardwareBitmapThreshold,
                     entries = GLUtil.CUSTOM_TEXTURE_LIMIT_OPTIONS
                         .mapIndexed { index, option ->
-                            val display = if (index == 0) {
-                                stringResource(MR.strings.pref_hardware_bitmap_threshold_default, option)
-                            } else {
-                                option.toString()
+                            val display = when {
+                                // KMK -->
+                                option == 0 -> stringResource(KMR.strings.pref_hardware_bitmap_threshold_disabled)
+                                // KMK <--
+                                index == 0 -> stringResource(MR.strings.pref_hardware_bitmap_threshold_default, option)
+                                else -> option.toString()
                             }
                             option to display
                         }
@@ -474,8 +476,9 @@ object SettingsAdvancedScreen : SearchableSettings {
                     subtitleProvider = { value, options ->
                         stringResource(MR.strings.pref_hardware_bitmap_threshold_summary, options[value].orEmpty())
                     },
-                    enabled = !ImageUtil.HARDWARE_BITMAP_UNSUPPORTED &&
-                        GLUtil.DEVICE_TEXTURE_LIMIT > GLUtil.SAFE_TEXTURE_LIMIT,
+                    // KMK -->
+                    enabled = !ImageUtil.HARDWARE_BITMAP_UNSUPPORTED,
+                    // KMK <--
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = basePreferences.alwaysDecodeLongStripWithSSIV,

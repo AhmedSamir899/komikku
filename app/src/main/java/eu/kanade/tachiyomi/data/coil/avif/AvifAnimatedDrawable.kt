@@ -31,6 +31,7 @@ class AvifAnimatedDrawable internal constructor(
     private var running = false
     private var released = false
     private var decoding = false
+    private var waitingForFrame = false
     private var decodeJob: Job? = null
     private var scheduledNextAtMs = 0L
 
@@ -75,6 +76,7 @@ class AvifAnimatedDrawable internal constructor(
         synchronized(lock) {
             if (running || released || frames.isClosed || frames.frameCount <= 1) return
             running = true
+            waitingForFrame = false
             completedLoops = 0
             delayMs = frameDelayMs(currentIndex)
             scheduledNextAtMs = SystemClock.uptimeMillis() + delayMs
@@ -89,6 +91,7 @@ class AvifAnimatedDrawable internal constructor(
         synchronized(lock) {
             if (!running) return
             running = false
+            waitingForFrame = false
             jobToCancel = decodeJob
             decodeJob = null
             readyFrames.clear()
@@ -132,6 +135,7 @@ class AvifAnimatedDrawable internal constructor(
 
             val next = readyFrames.pollFirst()
             if (next != null) {
+                waitingForFrame = false
                 if (next.index < currentIndex) {
                     completedLoops++
                 }
@@ -142,19 +146,25 @@ class AvifAnimatedDrawable internal constructor(
                 val maxReps = frames.repetitionCount
                 shouldStop = maxReps >= 0 && completedLoops > maxReps
                 if (!shouldStop) {
-                    // Display late frames immediately instead of dropping them
                     val now = SystemClock.uptimeMillis()
-                    nextScheduleAt = maxOf(now + MIN_FRAME_DELAY_MS, now + frameDelayMs(currentIndex))
+                    val delay = frameDelayMs(currentIndex)
+                    // Preserve cadence when on time; reset to now if badly behind
+                    nextScheduleAt = if (scheduledNextAtMs > 0L && now - scheduledNextAtMs < 100L) {
+                        maxOf(now + MIN_FRAME_DELAY_MS, scheduledNextAtMs + delay)
+                    } else {
+                        now + delay
+                    }
                     scheduledNextAtMs = nextScheduleAt
                     scheduleDecodeAheadLocked()
                 } else {
                     nextScheduleAt = 0L
                 }
             } else {
+                // Avoid 10ms main-thread busy-polling; wake up immediately when background decode completes
                 didUpdate = false
                 shouldStop = false
-                nextScheduleAt = SystemClock.uptimeMillis() + MIN_FRAME_DELAY_MS
-                scheduledNextAtMs = nextScheduleAt
+                waitingForFrame = true
+                nextScheduleAt = 0L
                 scheduleDecodeAheadLocked()
             }
         }
@@ -164,7 +174,7 @@ class AvifAnimatedDrawable internal constructor(
         }
         if (shouldStop) {
             stop()
-        } else {
+        } else if (nextScheduleAt > 0L) {
             scheduleSelf(advanceRunnable, nextScheduleAt)
         }
     }
@@ -183,14 +193,22 @@ class AvifAnimatedDrawable internal constructor(
             } catch (_: Throwable) {
                 null
             }
+            var shouldWakeUp = false
             synchronized(lock) {
                 decoding = false
                 if (!running || released || frames.isClosed) return@launch
                 if (bitmap != null) {
                     readyFrames.addLast(DecodedFrame(indexToDecode, bitmap))
                     nextDecodeIndex = (indexToDecode + 1) % frames.frameCount
+                    if (waitingForFrame) {
+                        waitingForFrame = false
+                        shouldWakeUp = true
+                    }
                     scheduleDecodeAheadLocked()
                 }
+            }
+            if (shouldWakeUp) {
+                scheduleSelf(advanceRunnable, SystemClock.uptimeMillis())
             }
         }
     }

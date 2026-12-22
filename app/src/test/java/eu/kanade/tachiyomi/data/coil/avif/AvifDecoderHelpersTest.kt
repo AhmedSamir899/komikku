@@ -1,14 +1,23 @@
 package eu.kanade.tachiyomi.data.coil.avif
 
+import coil3.request.Options
 import coil3.size.Dimension
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.size.Size
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.mockk.mockk
+import okio.Buffer
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class AvifDecoderHelpersTest {
+
+    @TempDir
+    lateinit var tempDir: File
 
     @Test
     fun `isAvifFileType detects avif, avis, and mif1 compatible brands`() {
@@ -97,6 +106,50 @@ class AvifDecoderHelpersTest {
 
         val sixteenGb = AvifAnimationDeviceProfile(16L * AVIF_GIB, 512L * AVIF_MIB, isLowRam = false)
         sixteenGb.recommendedMemoryLimitMb shouldBe 256
+    }
+
+    @Test
+    fun `readSourceToBufferOrTempFile keeps small streams in direct ByteBuffer and spills large streams`() {
+        val smallPayload = ByteArray(1024) { (it % 127).toByte() }
+        val smallResult = AvifImageDecoder.readSourceToBufferOrTempFile(
+            source = Buffer().write(smallPayload),
+            cacheDir = tempDir,
+            maxDirectBytes = 4096L,
+        )
+        smallResult.buffer.isDirect shouldBe true
+        smallResult.buffer.remaining() shouldBe smallPayload.size
+        smallResult.tempFile shouldBe null
+        val smallOut = ByteArray(smallPayload.size)
+        smallResult.buffer.get(smallOut)
+        smallOut shouldBe smallPayload
+
+        val largePayload = ByteArray(8192) { (it % 97).toByte() }
+        val largeResult = AvifImageDecoder.readSourceToBufferOrTempFile(
+            source = Buffer().write(largePayload),
+            cacheDir = tempDir,
+            maxDirectBytes = 4096L,
+        )
+        try {
+            largeResult.tempFile shouldNotBe null
+            largeResult.tempFile!!.exists() shouldBe true
+            largeResult.buffer.remaining() shouldBe largePayload.size
+        } finally {
+            largeResult.tempFile?.delete()
+        }
+    }
+
+    @Test
+    fun `chooseThreadCount uses 1 thread for small thumbnails and DECODER_THREADS for original pages`() {
+        val thumbOptions = Options(
+            context = mockk(relaxed = true),
+            size = Size(Dimension.Pixels(360), Dimension.Pixels(540)),
+        )
+        val originalOptions = Options(
+            context = mockk(relaxed = true),
+            size = Size.ORIGINAL,
+        )
+        AvifImageDecoder.chooseThreadCount(thumbOptions) shouldBe 1
+        AvifImageDecoder.chooseThreadCount(originalOptions) shouldBe AvifImageDecoder.DECODER_THREADS
     }
 
     private fun buildFtypHeader(major: String, compatible: List<String> = emptyList()): ByteArray {

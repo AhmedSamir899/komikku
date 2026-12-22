@@ -29,6 +29,10 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
+// KMK -->
+import coil3.request.maxBitmapSize
+import coil3.size.Size
+// KMK <--
 import coil3.size.Precision
 import coil3.size.ViewSizeResolver
 import com.davemorrissey.labs.subscaleview.ImageSource
@@ -38,6 +42,11 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.EASE_OUT_QU
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.SCALE_TYPE_CENTER_INSIDE
 import com.github.chrisbanes.photoview.PhotoView
 import eu.kanade.domain.base.BasePreferences
+// KMK -->
+import eu.kanade.tachiyomi.data.coil.avif.AvifImageDecoder
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.util.system.GLUtil
+// KMK <--
 import eu.kanade.tachiyomi.data.coil.cropBorders
 import eu.kanade.tachiyomi.data.coil.customDecoder
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.LandscapeZoomScaleType
@@ -289,7 +298,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
         } else {
             SubsamplingScaleImageView(context)
         }.apply {
-            setMaxTileSize(ImageUtil.hardwareBitmapThreshold)
+            // KMK -->
+            setMaxTileSize(ImageUtil.hardwareBitmapThreshold.takeIf { it > 0 } ?: GLUtil.DEVICE_TEXTURE_LIMIT)
+            // KMK <--
             setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
             setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
             setMinimumTileDpi(180)
@@ -360,17 +371,33 @@ open class ReaderPageImageView @JvmOverloads constructor(
                 isVisible = true
             }
             is BufferedSource -> {
-                if (!isWebtoon || alwaysDecodeLongStripWithSSIV) {
-                    setHardwareConfig(ImageUtil.canUseHardwareBitmap(data))
+                // KMK -->
+                val textureLimit = GLUtil.DEVICE_TEXTURE_LIMIT
+                val avifEnabled = Injekt.get<ReaderPreferences>().avifDecoderEnabled.get()
+                val isAvif = avifEnabled && !config.cropBorders && AvifImageDecoder.isAvifSource(data.peek(), null)
+                val avifDims = if (isAvif) AvifImageDecoder.probeAvifDimensions(data.peek()) else null
+                val fitsInTexture = avifDims != null &&
+                    avifDims.first in 1..textureLimit &&
+                    avifDims.second in 1..textureLimit
+                val routeAvifThroughCoil = isAvif && fitsInTexture
+
+                if (!routeAvifThroughCoil && (!isWebtoon || alwaysDecodeLongStripWithSSIV)) {
+                    // Disable hardware bitmaps for AVIF tile-decoding fallback (MIUI stalls/artifacts)
+                    setHardwareConfig(!isAvif && ImageUtil.canUseHardwareBitmap(data))
                     setImage(ImageSource.inputStream(data.inputStream()))
                     isVisible = true
                     return@apply
                 }
+                // KMK <--
 
                 ImageRequest.Builder(context)
                     .data(data)
                     .memoryCachePolicy(CachePolicy.DISABLED)
                     .diskCachePolicy(CachePolicy.DISABLED)
+                    // KMK -->
+                    .allowHardware(false)
+                    .maxBitmapSize(Size(textureLimit, textureLimit))
+                    // KMK <--
                     .target(
                         onSuccess = { result ->
                             // KMK -->
@@ -408,8 +435,16 @@ open class ReaderPageImageView @JvmOverloads constructor(
                             onImageLoadError(result.throwable)
                         },
                     )
-                    .size(ViewSizeResolver(this@ReaderPageImageView))
-                    .precision(Precision.INEXACT)
+                    // KMK -->
+                    .apply {
+                        if (routeAvifThroughCoil) {
+                            size(Size.ORIGINAL)
+                        } else {
+                            size(ViewSizeResolver(this@ReaderPageImageView))
+                            precision(Precision.INEXACT)
+                        }
+                    }
+                    // KMK <--
                     .cropBorders(config.cropBorders)
                     .customDecoder(true)
                     .crossfade(false)

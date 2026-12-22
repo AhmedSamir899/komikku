@@ -11,10 +11,14 @@ import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import coil3.request.bitmapConfig
+import coil3.size.Dimension
+import coil3.size.Size
 import eu.kanade.tachiyomi.data.coil.cropBorders
+import eu.kanade.tachiyomi.util.system.DeviceUtil
 import okio.BufferedSource
 import okio.FileSystem
 import org.aomedia.avif.android.AvifDecoder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -27,6 +31,7 @@ class AvifImageDecoder(
     private val options: Options,
     private val animatedEnabled: Boolean,
     private val preferRgb565: Boolean,
+    private val disableHardwareBitmap: Boolean,
     private val policyProvider: () -> AvifAnimationPolicy,
     private val animationPool: AvifAnimationPool?,
 ) : Decoder {
@@ -34,29 +39,31 @@ class AvifImageDecoder(
     override suspend fun decode(): DecodeResult {
         val (buffer, fileMeta, tempFile) = openMappedBuffer()
         try {
-            val info = AvifDecoder.Info()
-            val length = buffer.remaining()
-            if (!AvifDecoder.getInfo(buffer, length, info)) {
-                throw ImageDecodeException(
-                    uri = fileMeta?.path,
-                    format = "avif",
-                    message = "Invalid AVIF header",
-                )
-            }
-
-            validateDimensions(info.width, info.height, fileMeta?.path)
-
-            val (dstWidth, dstHeight) = options.aspectPreservingDstSize(info.width, info.height)
-            val bitmapConfig = chooseBitmapConfig(info.alphaPresent)
-
-            val decoder = AvifDecoder.create(buffer, DECODER_THREADS)
+            // Single parse: create decoder directly without a redundant getInfo() pass
+            val threads = chooseThreadCount(options)
+            val decoder = AvifDecoder.create(buffer, threads)
                 ?: throw ImageDecodeException(
                     uri = fileMeta?.path,
                     format = "avif",
                     message = "Failed to initialize AvifDecoder",
                 )
 
+            val srcWidth = decoder.width
+            val srcHeight = decoder.height
+            val alphaPresent = decoder.alphaPresent
             val frameCount = decoder.frameCount
+
+            try {
+                validateDimensions(srcWidth, srcHeight, fileMeta?.path)
+            } catch (e: Throwable) {
+                decoder.release()
+                keepAvifInputReachable(buffer)
+                throw e
+            }
+
+            val (dstWidth, dstHeight) = options.aspectPreservingDstSize(srcWidth, srcHeight)
+            val bitmapConfig = chooseBitmapConfig(alphaPresent)
+
             if (frameCount > 1 && animatedEnabled) {
                 var ownsDecoder = true
                 return try {
@@ -65,8 +72,8 @@ class AvifImageDecoder(
                         buffer = buffer,
                         fileMeta = fileMeta,
                         tempFile = tempFile,
-                        srcWidth = info.width,
-                        srcHeight = info.height,
+                        srcWidth = srcWidth,
+                        srcHeight = srcHeight,
                         requestedWidth = dstWidth,
                         requestedHeight = dstHeight,
                         bitmapConfig = bitmapConfig,
@@ -82,7 +89,17 @@ class AvifImageDecoder(
             }
 
             // Static AVIF or animation disabled (frame 0 only) — reuse already-created decoder
-            return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, info.width, info.height, dstWidth, dstHeight, bitmapConfig)
+            return decodeStaticFromDecoder(
+                decoder = decoder,
+                buffer = buffer,
+                fileMeta = fileMeta,
+                tempFile = tempFile,
+                srcWidth = srcWidth,
+                srcHeight = srcHeight,
+                dstWidth = dstWidth,
+                dstHeight = dstHeight,
+                bitmapConfig = bitmapConfig,
+            )
         } catch (e: Throwable) {
             tempFile?.delete()
             throw e
@@ -279,6 +296,9 @@ class AvifImageDecoder(
     }
 
     private fun maybeCopyToHardware(bitmap: Bitmap): Bitmap {
+        // Avoid MIUI hardware bitmap stalls/artifacts and extra GPU uploads on small cover thumbnails
+        if (disableHardwareBitmap || DeviceUtil.isMiui) return bitmap
+        if (bitmap.width <= HW_COPY_MIN_DIMENSION && bitmap.height <= HW_COPY_MIN_DIMENSION) return bitmap
         if (options.bitmapConfig == Bitmap.Config.HARDWARE && !bitmap.isRecycled) {
             val hw = bitmap.copy(Bitmap.Config.HARDWARE, false)
             if (hw != null) {
@@ -309,7 +329,7 @@ class AvifImageDecoder(
         val lastModifiedMillis: Long,
     )
 
-    private data class MappedInput(
+    internal data class MappedInput(
         val buffer: ByteBuffer,
         val fileMeta: FileMeta?,
         val tempFile: File?,
@@ -332,38 +352,20 @@ class AvifImageDecoder(
             )
         }
 
-        // Stream/CBZ source: copy to a temp file, mmap read-only, unlink cleanly after use
-        val temp = File.createTempFile("avif_", ".tmp", options.context.cacheDir)
-        try {
-            var copied = 0L
-            source.source().use { src ->
-                FileOutputStream(temp).use { fos ->
-                    val chunk = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = src.read(chunk)
-                        if (read == -1) break
-                        copied += read
-                        if (copied > MAX_INPUT_BYTES) {
-                            throw ImageDecodeException(null, "avif", "AVIF stream exceeds max size")
-                        }
-                        fos.write(chunk, 0, read)
-                    }
-                }
-            }
-            val buffer = FileInputStream(temp).use { fis ->
-                fis.channel.map(FileChannel.MapMode.READ_ONLY, 0L, copied)
-            }
-            return MappedInput(buffer = buffer, fileMeta = null, tempFile = temp)
-        } catch (e: Throwable) {
-            temp.delete()
-            throw e
-        }
+        // Stream/CBZ source: keep up to 32 MiB in a direct ByteBuffer (zero flash I/O); spill larger inputs to temp file + mmap
+        return readSourceToBufferOrTempFile(
+            source = source.source(),
+            cacheDir = options.context.cacheDir,
+            maxDirectBytes = DIRECT_BUFFER_MAX_BYTES,
+            maxInputBytes = MAX_INPUT_BYTES,
+        )
     }
 
     class Factory(
         private val enabledProvider: () -> Boolean = { true },
         private val animatedEnabledProvider: () -> Boolean = { true },
         private val preferRgb565Provider: () -> Boolean = { false },
+        private val disableHardwareBitmapProvider: () -> Boolean = { DeviceUtil.isMiui },
         private val policyProvider: () -> AvifAnimationPolicy = {
             AvifAnimationPolicy(
                 memoryBudgetBytes = 64L * AVIF_MIB,
@@ -384,6 +386,7 @@ class AvifImageDecoder(
                 options = options,
                 animatedEnabled = animatedEnabledProvider(),
                 preferRgb565 = preferRgb565Provider(),
+                disableHardwareBitmap = disableHardwareBitmapProvider(),
                 policyProvider = policyProvider,
                 animationPool = animationPool,
             )
@@ -398,11 +401,124 @@ class AvifImageDecoder(
         const val DEFAULT_FRAME_DURATION_SEC = 0.042
         const val FTYP_PROBE_BYTES = 64L
         const val MAX_PLAYBACK_BUFFERS = 8
+        const val DIRECT_BUFFER_MAX_BYTES = 32L * 1024L * 1024L
         const val MAX_INPUT_BYTES = 512L * 1024L * 1024L
         const val MAX_IMAGE_DIMENSION = 32_768
         const val MAX_IMAGE_PIXELS = 1L shl 28
         const val MAX_ANIMATION_PIXELS = 1L shl 34
-        val DECODER_THREADS: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
+        const val THUMBNAIL_DECODER_THREADS = 1
+        private const val THUMBNAIL_MAX_PIXELS = 1_000_000L
+        private const val HW_COPY_MIN_DIMENSION = 512
+        private val PROBE_HEADER_SIZES = longArrayOf(64L * 1024L, 256L * 1024L, 1024L * 1024L)
+        val DECODER_THREADS: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+
+        /**
+         * Uses 1 libavif thread for small cover/thumbnail decodes to avoid thread contention on
+         * big.LITTLE CPUs (e.g. Helio G95's 2xA76 + 6xA55), and [DECODER_THREADS] for full pages.
+         */
+        internal fun chooseThreadCount(options: Options): Int {
+            val size = options.size
+            if (size == Size.ORIGINAL) return DECODER_THREADS
+            val w = (size.width as? Dimension.Pixels)?.px ?: return DECODER_THREADS
+            val h = (size.height as? Dimension.Pixels)?.px ?: return DECODER_THREADS
+            return if (w.toLong() * h.toLong() <= THUMBNAIL_MAX_PIXELS) {
+                THUMBNAIL_DECODER_THREADS
+            } else {
+                DECODER_THREADS
+            }
+        }
+
+        /**
+         * Reads [source] directly into a direct [ByteBuffer] when `<= maxDirectBytes` to avoid
+         * temp-file flash I/O on reader pages. Spills to a temp file + read-only mmap when larger.
+         */
+        internal fun readSourceToBufferOrTempFile(
+            source: BufferedSource,
+            cacheDir: File,
+            maxDirectBytes: Long = DIRECT_BUFFER_MAX_BYTES,
+            maxInputBytes: Long = MAX_INPUT_BYTES,
+        ): MappedInput {
+            val memOut = ByteArrayOutputStream(minOf(64 * 1024, maxDirectBytes.toInt().coerceAtLeast(1)))
+            val chunk = ByteArray(16 * 1024)
+            var totalRead = 0L
+            var temp: File? = null
+            var fos: FileOutputStream? = null
+            return try {
+                source.use { src ->
+                    while (true) {
+                        val read = src.read(chunk)
+                        if (read == -1) break
+                        totalRead += read
+                        if (totalRead > maxInputBytes) {
+                            throw ImageDecodeException(null, "avif", "AVIF stream exceeds max size")
+                        }
+                        if (fos == null && totalRead <= maxDirectBytes) {
+                            memOut.write(chunk, 0, read)
+                        } else {
+                            if (fos == null) {
+                                val file = File.createTempFile("avif_", ".tmp", cacheDir)
+                                temp = file
+                                fos = FileOutputStream(file).also {
+                                    memOut.writeTo(it)
+                                    memOut.reset()
+                                }
+                            }
+                            fos!!.write(chunk, 0, read)
+                        }
+                    }
+                }
+                if (fos != null) {
+                    fos!!.close()
+                    fos = null
+                    val file = temp!!
+                    val buffer = FileInputStream(file).use { fis ->
+                        fis.channel.map(FileChannel.MapMode.READ_ONLY, 0L, totalRead)
+                    }
+                    MappedInput(buffer = buffer, fileMeta = null, tempFile = file)
+                } else {
+                    val bytes = memOut.toByteArray()
+                    val direct = ByteBuffer.allocateDirect(bytes.size)
+                    direct.put(bytes)
+                    direct.flip()
+                    MappedInput(buffer = direct, fileMeta = null, tempFile = null)
+                }
+            } catch (e: Throwable) {
+                runCatching { fos?.close() }
+                temp?.delete()
+                throw e
+            }
+        }
+
+        /**
+         * Quickly probes AVIF dimensions from header bytes without performing a full pixel decode.
+         * Returns `null` if the header cannot be parsed within the probe cap.
+         */
+        internal fun probeAvifDimensions(source: BufferedSource): Pair<Int, Int>? {
+            val info = AvifDecoder.Info()
+            for (limit in PROBE_HEADER_SIZES) {
+                val parsed = try {
+                    val peek = source.peek()
+                    val hasMore = peek.request(limit)
+                    val available = minOf(peek.buffer.size, limit)
+                    if (available < 12L) return null
+                    val bytes = peek.readByteArray(available)
+                    val direct = ByteBuffer.allocateDirect(bytes.size)
+                    direct.put(bytes)
+                    direct.flip()
+                    if (AvifDecoder.getInfo(direct, bytes.size, info) && info.width > 0 && info.height > 0) {
+                        info.width to info.height
+                    } else if (!hasMore) {
+                        return null
+                    } else {
+                        null
+                    }
+                } catch (_: Throwable) {
+                    return null
+                }
+                if (parsed != null) return parsed
+            }
+            return null
+        }
 
         internal fun isAvifSource(source: BufferedSource, mimeType: String?): Boolean {
             if (mimeType.equals("image/avif", ignoreCase = true)) return true

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.coil.avif
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
 import org.aomedia.avif.android.AvifDecoder
 import java.io.Closeable
@@ -39,7 +40,11 @@ internal class AvifFrameStream(
     private val lock = Any()
     private val buffers: Array<Bitmap>
     private var bufferIndex = 0
+    private var lastDecodedIndex = 0
     private var closed = false
+    private var scratchBitmap: Bitmap? = null
+    private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val scaleDstRect = Rect(0, 0, width, height)
 
     override val bufferCount: Int
         get() = buffers.size
@@ -74,27 +79,26 @@ internal class AvifFrameStream(
             }
             check(target !== displayed) { "No free ring buffer bitmap available" }
             val result = try {
+                val isSequential = index == lastDecodedIndex + 1
                 if (target.width == decoder.width && target.height == decoder.height) {
-                    decoder.nthFrame(index, target)
+                    if (isSequential) decoder.nextFrame(target) else decoder.nthFrame(index, target)
                 } else {
-                    val temp = Bitmap.createBitmap(decoder.width, decoder.height, bitmapConfig)
-                    try {
-                        val r = decoder.nthFrame(index, temp)
-                        if (r == 0) {
-                            val canvas = Canvas(target)
-                            target.eraseColor(0)
-                            canvas.drawBitmap(temp, null, Rect(0, 0, target.width, target.height), null)
-                        }
-                        r
-                    } finally {
-                        temp.recycle()
+                    val temp = scratchBitmap?.takeIf { !it.isRecycled && it.width == decoder.width && it.height == decoder.height }
+                        ?: Bitmap.createBitmap(decoder.width, decoder.height, bitmapConfig).also { scratchBitmap = it }
+                    val r = if (isSequential) decoder.nextFrame(temp) else decoder.nthFrame(index, temp)
+                    if (r == 0) {
+                        val canvas = Canvas(target)
+                        target.eraseColor(0)
+                        canvas.drawBitmap(temp, null, scaleDstRect, scalePaint)
                     }
+                    r
                 }
             } finally {
                 keepAvifInputReachable(inputBuffer)
                 keepAliveRef?.let { keepAvifInputReachable(it) }
             }
             if (result != 0) return null
+            lastDecodedIndex = index
             bufferIndex = nextIdx
             return target
         }
@@ -102,11 +106,14 @@ internal class AvifFrameStream(
 
     override fun close() {
         val toRecycle: Array<Bitmap>
+        val scratchToRecycle: Bitmap?
         val decoderToRelease: AvifDecoder
         synchronized(lock) {
             if (closed) return
             closed = true
             toRecycle = buffers
+            scratchToRecycle = scratchBitmap
+            scratchBitmap = null
             decoderToRelease = decoder
         }
         try {
@@ -115,6 +122,7 @@ internal class AvifFrameStream(
             keepAvifInputReachable(inputBuffer)
             keepAliveRef?.let { keepAvifInputReachable(it) }
         }
+        scratchToRecycle?.let { if (!it.isRecycled) it.recycle() }
         toRecycle.forEach { bitmap ->
             if (!bitmap.isRecycled) {
                 bitmap.recycle()

@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.BlendMode
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
+// KMK -->
+import eu.kanade.tachiyomi.util.system.DeviceUtil
+// KMK <--
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -254,6 +257,7 @@ class ReaderPreferences(
     val avifAnimationAllowDownsampling: Preference<Boolean> = preferenceStore.getBoolean("avif_anim_allow_downsampling", true)
     val avifAnimationPoolSizeMb: Preference<Int> = preferenceStore.getInt("avif_anim_pool_size_mb", 128)
     val avifPreferRgb565: Preference<Boolean> = preferenceStore.getBoolean("avif_prefer_rgb565", false)
+    val avifDisableHardwareBitmap: Preference<Boolean> = preferenceStore.getBoolean("avif_disable_hardware_bitmap", DeviceUtil.isMiui)
     // KMK <--
 
     enum class FlashColor {

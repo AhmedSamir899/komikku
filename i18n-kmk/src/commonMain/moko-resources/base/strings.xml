@@ -257,6 +257,9 @@
     <string name="pref_avif_pool_size">AVIF animation pool size</string>
     <string name="pref_avif_prefer_rgb565">Prefer RGB_565 for opaque AVIF</string>
     <string name="pref_avif_prefer_rgb565_summary">Uses ~50% less RAM on opaque static AVIF images</string>
+    <string name="pref_avif_disable_hardware_bitmap">Disable hardware bitmaps for AVIF</string>
+    <string name="pref_avif_disable_hardware_bitmap_summary">Keeps AVIF images in software memory to fix stuttering, black frames, or artifacts on MIUI/Xiaomi</string>
+    <string name="pref_hardware_bitmap_threshold_disabled">Disabled (Software only)</string>
     <string name="pref_avif_clear_pool">Clear AVIF animation pool</string>
     <string name="pref_avif_pool_cleared">AVIF animation pool cleared</string>
     <!-- Custom build: Cache management -->

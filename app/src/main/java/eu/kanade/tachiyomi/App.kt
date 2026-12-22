@@ -285,6 +285,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                         enabledProvider = { readerPreferences.avifDecoderEnabled.get() },
                         animatedEnabledProvider = { readerPreferences.avifAnimatedEnabled.get() },
                         preferRgb565Provider = { readerPreferences.avifPreferRgb565.get() },
+                        disableHardwareBitmapProvider = { readerPreferences.avifDisableHardwareBitmap.get() },
                         policyProvider = {
                             deviceProfile.toPolicy(
                                 configuredMb = readerPreferences.avifAnimationMemoryLimitMb.get(),
@@ -332,7 +333,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
             // Coil spawns a new thread for every image load by default
             fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(8))
-            decoderCoroutineContext(Dispatchers.IO.limitedParallelism(3))
+            // KMK -->
+            decoderCoroutineContext(Dispatchers.IO.limitedParallelism(4))
+            // KMK <--
         }
             .build()
     }

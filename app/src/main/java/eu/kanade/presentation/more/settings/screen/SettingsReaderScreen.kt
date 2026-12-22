@@ -688,6 +688,12 @@ object SettingsReaderScreen : SearchableSettings {
                     subtitle = stringResource(KMR.strings.pref_avif_prefer_rgb565_summary),
                     enabled = avifEnabled,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.avifDisableHardwareBitmap,
+                    title = stringResource(KMR.strings.pref_avif_disable_hardware_bitmap),
+                    subtitle = stringResource(KMR.strings.pref_avif_disable_hardware_bitmap_summary),
+                    enabled = avifEnabled,
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_avif_clear_pool),
                     onClick = {

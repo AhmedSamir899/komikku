@@ -46,13 +46,17 @@ object GLUtil {
 
     val CUSTOM_TEXTURE_LIMIT_OPTIONS: List<Int> by lazy {
         val steps = DEVICE_TEXTURE_LIMIT / MULTIPLIER
-        buildList(steps) {
+        buildList(steps + 1) {
             add(DEVICE_TEXTURE_LIMIT)
             for (step in steps downTo 2) {
                 val value = step * MULTIPLIER
                 if (value >= DEVICE_TEXTURE_LIMIT) continue
                 add(value)
             }
+            // KMK -->
+            // 0 = Disabled (software bitmaps only)
+            add(0)
+            // KMK <--
         }
     }
 }
