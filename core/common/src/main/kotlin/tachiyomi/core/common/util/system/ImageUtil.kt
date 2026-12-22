@@ -657,7 +657,9 @@ object ImageUtil {
         }
     }
 
-    private val optimalImageHeight = getDisplayMaxHeightInPx * 2
+    // KMK -->
+    private val optimalImageHeight by lazy { getDisplayMaxHeightInPx * 2 }
+    // KMK <--
 
     /**
      * Taken from Coil
