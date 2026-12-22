@@ -224,6 +224,7 @@ class AvifImageDecoder(
             bufferCount = desiredBuffers,
             firstFrame = firstFrame,
         )
+        onOwnershipTransferred()
 
         return DecodeResult(
             image = AvifAnimatedDrawable(frames, poolKey, animationPool).asImage(),

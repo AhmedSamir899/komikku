@@ -151,6 +151,8 @@ fun BrowseSourceContent(
     // KMK -->
     PullRefresh(
         refreshing = mangaList.loadState.refresh is LoadState.Loading,
+        enabled = mangaList.loadState.refresh !is LoadState.Loading,
+        indicatorPadding = contentPadding,
         onRefresh = {
             onRefresh()
             mangaList.refresh()

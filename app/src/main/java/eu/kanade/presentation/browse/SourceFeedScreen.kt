@@ -219,6 +219,7 @@ fun SourceFeedScreen(
                             onRefresh()
                         },
                         enabled = !isLoadingItems,
+                        indicatorPadding = paddingValues,
                     ) {
                         // KMK <--
                         SourceFeedList(

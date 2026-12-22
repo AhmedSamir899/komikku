@@ -1,0 +1,43 @@
+name: Build Custom Komikku APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/custom-build-avif-cache-datasaver-cf
+    paths:
+      - '**'
+      - '!**.md'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout (full history for commit count)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        run: ./gradlew :core:common:testDebugUnitTest :data:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Build Preview APK (ready to install, no keystore needed)
+        run: ./gradlew :app:assemblePreview
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Komikku-Custom-APKs
+          path: app/build/outputs/apk/preview/*.apk
