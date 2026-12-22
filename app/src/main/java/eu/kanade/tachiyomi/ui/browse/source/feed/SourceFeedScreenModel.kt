@@ -226,10 +226,21 @@ open class SourceFeedScreenModel(
     private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems.get()
     // KMK <--
 
+    // KMK -->
+    fun refresh() {
+        getFeed(state.value.items, bypassCache = true)
+    }
+    // KMK <--
+
     /**
      * Initiates get manga per feed.
      */
-    private fun getFeed(feedSavedSearch: List<SourceFeedUI>) {
+    private fun getFeed(
+        feedSavedSearch: List<SourceFeedUI>,
+        // KMK -->
+        bypassCache: Boolean = false,
+        // KMK <--
+    ) {
         screenModelScope.launch {
             feedSavedSearch.map { sourceFeed ->
                 async {
@@ -240,19 +251,19 @@ open class SourceFeedScreenModel(
                                 return when (sourceFeed) {
                                     is SourceFeedUI.Browse -> {
                                         val key = BrowseCacheKey.of(source.id, BrowseKind.POPULAR, page = 1)
-                                        browseCache?.getOrFetch(key) { source.getPopularManga(1) }
+                                        browseCache?.getOrFetch(key, bypassCache = bypassCache) { source.getPopularManga(1) }
                                             ?: source.getPopularManga(1)
                                     }
                                     is SourceFeedUI.Latest -> {
                                         val key = BrowseCacheKey.of(source.id, BrowseKind.LATEST, page = 1)
-                                        browseCache?.getOrFetch(key) { source.getLatestUpdates(1) }
+                                        browseCache?.getOrFetch(key, bypassCache = bypassCache) { source.getLatestUpdates(1) }
                                             ?: source.getLatestUpdates(1)
                                     }
                                     is SourceFeedUI.SourceSavedSearch -> {
                                         val sanitized = sourceFeed.savedSearch.query?.sanitize().orEmpty()
                                         val filters = getFilterList(sourceFeed.savedSearch, source)
                                         val key = BrowseCacheKey.of(source.id, BrowseKind.FEED, sanitized, filters, 1)
-                                        browseCache?.getOrFetch(key) {
+                                        browseCache?.getOrFetch(key, bypassCache = bypassCache) {
                                             source.getSearchManga(page = 1, query = sanitized, filters = filters)
                                         } ?: source.getSearchManga(page = 1, query = sanitized, filters = filters)
                                     }

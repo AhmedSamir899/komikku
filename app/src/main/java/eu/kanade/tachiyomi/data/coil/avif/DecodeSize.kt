@@ -23,8 +23,8 @@ internal fun aspectPreservingDstSize(
     precision: Precision,
     maxSize: Size,
 ): Pair<Int, Int> {
-    val (targetWidth, targetHeight) = DecodeUtils.computeDstSize(srcWidth, srcHeight, size, scale, maxSize)
-    var multiplier = DecodeUtils.computeSizeMultiplier(srcWidth, srcHeight, targetWidth, targetHeight, scale)
+    val dstSize = DecodeUtils.computeDstSize(srcWidth, srcHeight, size, scale, maxSize)
+    var multiplier = DecodeUtils.computeSizeMultiplier(srcWidth, srcHeight, dstSize.first, dstSize.second, scale)
     if (precision == Precision.INEXACT) {
         multiplier = multiplier.coerceAtMost(1.0)
     }

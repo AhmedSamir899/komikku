@@ -90,7 +90,9 @@ class BrowseCacheTest {
         repeat(9) { idx ->
             now += 100L
             val sourceId = if (idx < 3) 10L else 20L
-            cache.put(BrowseCacheKey.of(sourceId, BrowseKind.POPULAR, page = idx + 1), samplePage("/m/$idx", "T$idx"))
+            val key = BrowseCacheKey.of(sourceId, BrowseKind.POPULAR, page = idx + 1)
+            cache.put(key, samplePage("/m/$idx", "T$idx"))
+            File(tempDir, "${key.storageKey}.json").setLastModified(now)
         }
 
         // 8 * 0.75 = 6 files remaining after exceeding 8

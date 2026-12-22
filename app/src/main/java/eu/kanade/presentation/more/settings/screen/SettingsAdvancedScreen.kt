@@ -775,6 +775,10 @@ object SettingsAdvancedScreen : SearchableSettings {
                     ),
                     title = stringResource(KMR.strings.pref_data_saver_output_format),
                     enabled = dataSaver != DataSaver.NONE,
+                    onValueChanged = { format ->
+                        sourcePreferences.dataSaverImageFormatJpeg.set(format == "jpeg" || format == "jpg")
+                        true
+                    },
                 ),
                 // KMK <--
                 Preference.PreferenceItem.SwitchPreference(
@@ -815,6 +819,10 @@ object SettingsAdvancedScreen : SearchableSettings {
                             stringResource(SYMR.strings.data_saver_image_format_summary_off)
                         },
                         enabled = dataSaver != DataSaver.NONE,
+                        onValueChanged = { isJpeg ->
+                            sourcePreferences.dataSaverOutputFormat.set(if (isJpeg) "jpeg" else "webp")
+                            true
+                        },
                     )
                 },
                 Preference.PreferenceItem.SwitchPreference(

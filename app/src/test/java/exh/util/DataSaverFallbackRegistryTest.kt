@@ -38,6 +38,10 @@ class DataSaverFallbackRegistryTest {
         DataSaverFallbackRegistry.isProxyRejection(429, "text/plain") shouldBe true
         DataSaverFallbackRegistry.isProxyRejection(502, "text/html") shouldBe true
         DataSaverFallbackRegistry.isProxyRejection(200, "text/html; charset=utf-8") shouldBe true
+        DataSaverFallbackRegistry.isProxyRejection(200, "application/json") shouldBe true
+        DataSaverFallbackRegistry.isProxyRejection(200, "application/xml") shouldBe true
+        DataSaverFallbackRegistry.isProxyRejection(200, "application/xhtml+xml") shouldBe true
+        DataSaverFallbackRegistry.isProxyRejection(200, "application/octet-stream") shouldBe false
         DataSaverFallbackRegistry.isProxyRejection(200, "image/webp") shouldBe false
         DataSaverFallbackRegistry.isProxyRejection(200, "image/avif") shouldBe false
     }

@@ -126,8 +126,21 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
         // KMK -->
+        val host = request.url.host
+        val requestUrl = request.url.toString()
         val failureMessage = context.stringResource(MR.strings.information_cloudflare_bypass_failure)
+
+        if (networkPreferences?.cloudflareStrategy?.get() == CloudflareStrategy.MANUAL) {
+            response.close()
+            throw CloudflareChallengeException(requestUrl, failureMessage)
+        }
+
         val bypassCooldown = request.tag(BypassCloudflareCooldown::class.java) != null
+        if (!bypassCooldown && hostCooldown.isInCooldown(host)) {
+            response.close()
+            throw CloudflareChallengeException(requestUrl, failureMessage)
+        }
+
         val originalClearance = clearance(request.url)
         return chain.solveClearanceAndRetry(
             request = request,
@@ -139,7 +152,7 @@ class CloudflareInterceptor(
                 resolveWithWebView(request, originalClearance, isCancelled)
             },
             onFailed = {
-                throw CloudflareChallengeException(request.url.toString(), failureMessage)
+                throw CloudflareChallengeException(requestUrl, failureMessage)
             },
         )
         // KMK <--

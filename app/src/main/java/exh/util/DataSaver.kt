@@ -143,11 +143,11 @@ internal class WsrvNlDataSaver(preferences: SourcePreferences) : DataSaver {
     }
 
     private fun resolveOutputFormat(): String {
-        if (formatJpeg) return "jpg"
         return when (outputFormat.lowercase()) {
             "jpeg", "jpg" -> "jpg"
             "avif" -> "avif"
-            else -> "webp"
+            "webp" -> "webp"
+            else -> if (formatJpeg) "jpg" else "webp"
         }
     }
     // KMK <--

@@ -80,7 +80,7 @@ internal class AvifFrameStream(
                     val temp = Bitmap.createBitmap(decoder.width, decoder.height, bitmapConfig)
                     try {
                         val r = decoder.nthFrame(index, temp)
-                        if (r == AvifDecoder.AVIF_RESULT_OK) {
+                        if (r == 0) {
                             val canvas = Canvas(target)
                             target.eraseColor(0)
                             canvas.drawBitmap(temp, null, Rect(0, 0, target.width, target.height), null)
@@ -94,7 +94,7 @@ internal class AvifFrameStream(
                 keepAvifInputReachable(inputBuffer)
                 keepAliveRef?.let { keepAvifInputReachable(it) }
             }
-            if (result != AvifDecoder.AVIF_RESULT_OK) return null
+            if (result != 0) return null
             bufferIndex = nextIdx
             return target
         }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 // KMK -->
 import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.data.coil.avif.AVIF_MIB
 import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationDeviceProfile
 import eu.kanade.tachiyomi.data.coil.avif.AvifAnimationPool
 import eu.kanade.tachiyomi.util.system.toast
@@ -676,8 +677,8 @@ object SettingsReaderScreen : SearchableSettings {
                     ),
                     title = stringResource(KMR.strings.pref_avif_pool_size),
                     enabled = avifEnabled && avifAnimated,
-                    onValueChanged = {
-                        pool.trimToBudget()
+                    onValueChanged = { newPoolMb ->
+                        pool.trimToBudget(newPoolMb.toLong().coerceAtLeast(0L) * AVIF_MIB)
                         true
                     },
                 ),

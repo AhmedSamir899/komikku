@@ -36,8 +36,15 @@ object DataSaverFallbackRegistry {
         if (statusCode == 403 || statusCode == 404 || statusCode == 429 || statusCode in 500..599) {
             return true
         }
-        if (statusCode in 200..299 && contentType != null && !contentType.startsWith("image/", ignoreCase = true)) {
-            return true
+        if (statusCode in 200..299 && contentType != null) {
+            val mime = contentType.substringBefore(';').trim().lowercase(Locale.ROOT)
+            if (mime.startsWith("text/") ||
+                mime == "application/json" ||
+                mime == "application/xml" ||
+                mime == "application/xhtml+xml"
+            ) {
+                return true
+            }
         }
         return false
     }

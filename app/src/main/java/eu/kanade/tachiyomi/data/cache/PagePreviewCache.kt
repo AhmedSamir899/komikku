@@ -24,6 +24,10 @@ import okio.buffer
 import okio.sink
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+// KMK -->
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+// KMK <--
 import uy.kohesive.injekt.injectLazy
 import java.io.File
 import java.io.IOException

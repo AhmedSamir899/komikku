@@ -61,9 +61,9 @@ class AvifAnimationPool(
         }
     }
 
-    fun trimToBudget() {
-        val budget = budgetProvider().coerceAtLeast(0L)
-        val evicted = synchronized(lock) { trimLocked(budget) }
+    fun trimToBudget(budget: Long = budgetProvider()) {
+        val targetBudget = budget.coerceAtLeast(0L)
+        val evicted = synchronized(lock) { trimLocked(targetBudget) }
         if (evicted.isNotEmpty()) {
             releaseAsync(evicted)
         }

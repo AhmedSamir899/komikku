@@ -59,7 +59,7 @@ class AvifImageDecoder(
             val frameCount = decoder.frameCount
             if (frameCount > 1 && animatedEnabled) {
                 return try {
-                    decodeAnimated(decoder, buffer, fileMeta, tempFile, dstWidth, dstHeight, bitmapConfig)
+                    decodeAnimated(decoder, buffer, fileMeta, tempFile, info.width, info.height, dstWidth, dstHeight, bitmapConfig)
                 } catch (e: Throwable) {
                     decoder.release()
                     keepAvifInputReachable(buffer)
@@ -67,41 +67,55 @@ class AvifImageDecoder(
                 }
             }
 
-            // Static AVIF or animation disabled (frame 0 only)
-            decoder.release()
-            val rawBitmap = Bitmap.createBitmap(info.width, info.height, bitmapConfig)
-            val status = try {
-                AvifDecoder.decode(buffer, length, rawBitmap, DECODER_THREADS)
-            } finally {
-                keepAvifInputReachable(buffer)
-            }
-            if (status != AvifDecoder.AVIF_RESULT_OK) {
-                rawBitmap.recycle()
-                throw ImageDecodeException(
-                    uri = fileMeta?.path,
-                    format = "avif",
-                    message = "libavif decode failed: ${AvifDecoder.resultToString(status)}",
-                )
-            }
-
-            val finalBitmap = if (dstWidth != info.width || dstHeight != info.height) {
-                val scaled = Bitmap.createScaledBitmap(rawBitmap, dstWidth, dstHeight, true)
-                if (scaled !== rawBitmap) rawBitmap.recycle()
-                scaled
-            } else {
-                rawBitmap
-            }
-
-            val hwBitmap = maybeCopyToHardware(finalBitmap)
-            tempFile?.delete()
-            return DecodeResult(
-                image = hwBitmap.asImage(),
-                isSampled = dstWidth < info.width || dstHeight < info.height,
-            )
+            // Static AVIF or animation disabled (frame 0 only) — reuse already-created decoder
+            return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, info.width, info.height, dstWidth, dstHeight, bitmapConfig)
         } catch (e: Throwable) {
             tempFile?.delete()
             throw e
         }
+    }
+
+    private fun decodeStaticFromDecoder(
+        decoder: AvifDecoder,
+        buffer: ByteBuffer,
+        fileMeta: FileMeta?,
+        tempFile: File?,
+        srcWidth: Int,
+        srcHeight: Int,
+        dstWidth: Int,
+        dstHeight: Int,
+        bitmapConfig: Bitmap.Config,
+    ): DecodeResult {
+        val rawBitmap = Bitmap.createBitmap(srcWidth, srcHeight, bitmapConfig)
+        val status = try {
+            decoder.nextFrame(rawBitmap)
+        } finally {
+            decoder.release()
+            keepAvifInputReachable(buffer)
+        }
+        if (status != 0) {
+            rawBitmap.recycle()
+            throw ImageDecodeException(
+                uri = fileMeta?.path,
+                format = "avif",
+                message = "libavif decode failed: ${AvifDecoder.resultToString(status)}",
+            )
+        }
+
+        val finalBitmap = if (dstWidth != srcWidth || dstHeight != srcHeight) {
+            val scaled = Bitmap.createScaledBitmap(rawBitmap, dstWidth, dstHeight, true)
+            if (scaled !== rawBitmap) rawBitmap.recycle()
+            scaled
+        } else {
+            rawBitmap
+        }
+
+        val hwBitmap = maybeCopyToHardware(finalBitmap)
+        tempFile?.delete()
+        return DecodeResult(
+            image = hwBitmap.asImage(),
+            isSampled = dstWidth < srcWidth || dstHeight < srcHeight,
+        )
     }
 
     private fun decodeAnimated(
@@ -109,6 +123,8 @@ class AvifImageDecoder(
         buffer: ByteBuffer,
         fileMeta: FileMeta?,
         tempFile: File?,
+        srcWidth: Int,
+        srcHeight: Int,
         requestedWidth: Int,
         requestedHeight: Int,
         bitmapConfig: Bitmap.Config,
@@ -128,23 +144,23 @@ class AvifImageDecoder(
         if (poolKey != null && animationPool != null) {
             val cached = animationPool.take(poolKey)
             if (cached != null) {
+                // Capture dimensions BEFORE releasing native decoder to avoid use-after-free
+                val decodedWidth = decoder.width
+                val decodedHeight = decoder.height
                 decoder.release()
                 keepAvifInputReachable(buffer)
                 tempFile?.delete()
                 return DecodeResult(
                     image = AvifAnimatedDrawable(cached, poolKey, animationPool).asImage(),
-                    isSampled = cached.width < decoder.width || cached.height < decoder.height,
+                    isSampled = cached.width < decodedWidth || cached.height < decodedHeight,
                 )
             }
         }
 
         val totalPixels = requestedWidth.toLong() * requestedHeight.toLong() * frameCount.toLong()
         if (totalPixels <= 0L || totalPixels > MAX_ANIMATION_PIXELS) {
-            throw ImageDecodeException(
-                uri = fileMeta?.path,
-                format = "avif",
-                message = "Animated AVIF exceeds pixel limit",
-            )
+            // Gracefully fall back to static frame 0 instead of failing oversized animations
+            return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, srcWidth, srcHeight, requestedWidth, requestedHeight, bitmapConfig)
         }
 
         val targetSize = resolveAvifAnimatedDecodeSize(
@@ -154,11 +170,7 @@ class AvifImageDecoder(
             bytesPerPixel = bytesPerPixel,
             memoryBudgetBytes = policy.memoryBudgetBytes,
             allowDownsampling = policy.allowDownsampling,
-        ) ?: throw ImageDecodeException(
-            uri = fileMeta?.path,
-            format = "avif",
-            message = "Animated AVIF exceeds memory budget",
-        )
+        ) ?: return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, srcWidth, srcHeight, requestedWidth, requestedHeight, bitmapConfig)
 
         val (dstWidth, dstHeight) = targetSize
         val durationsSec = decoder.frameDurations
@@ -215,7 +227,7 @@ class AvifImageDecoder(
                 val raw = Bitmap.createBitmap(decoder.width, decoder.height, bitmapConfig)
                 try {
                     val r = decoder.nthFrame(index, raw)
-                    if (r == AvifDecoder.AVIF_RESULT_OK) {
+                    if (r == 0) {
                         val canvas = Canvas(target)
                         canvas.drawBitmap(raw, null, Rect(0, 0, dstWidth, dstHeight), null)
                     }
@@ -227,7 +239,7 @@ class AvifImageDecoder(
         } finally {
             keepAvifInputReachable(buffer)
         }
-        if (status != AvifDecoder.AVIF_RESULT_OK) {
+        if (status != 0) {
             target.recycle()
             throw ImageDecodeException(
                 uri = null,

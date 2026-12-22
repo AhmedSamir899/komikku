@@ -120,7 +120,7 @@ open class FeedScreenModel(
             .launchIn(screenModelScope)
     }
 
-    fun init() {
+    fun init(/* KMK --> */ bypassCache: Boolean = false /* KMK <-- */) {
         pushed = false
         screenModelScope.launchIO {
             val newItems = state.value.items?.map { it.copy(results = null) } ?: return@launchIO
@@ -132,7 +132,7 @@ open class FeedScreenModel(
                     // KMK <--
                 )
             }
-            getFeed(newItems)
+            getFeed(newItems, /* KMK --> */ bypassCache = bypassCache /* KMK <-- */)
         }
     }
 
@@ -282,7 +282,12 @@ open class FeedScreenModel(
     /**
      * Initiates get manga per feed.
      */
-    private fun getFeed(feedSavedSearch: List<FeedItemUI>) {
+    private fun getFeed(
+        feedSavedSearch: List<FeedItemUI>,
+        // KMK -->
+        bypassCache: Boolean = false,
+        // KMK <--
+    ) {
         screenModelScope.launch {
             feedSavedSearch.map { itemUI ->
                 async {
@@ -301,12 +306,12 @@ open class FeedScreenModel(
                                                 itemUI.source.getPopularManga(1)
                                             }
                                         }
-                                        browseCache?.getOrFetch(key, fetcher = fetcher) ?: fetcher()
+                                        browseCache?.getOrFetch(key, bypassCache = bypassCache, fetcher = fetcher) ?: fetcher()
                                     } else {
                                         val sanitized = itemUI.savedSearch.query?.sanitize().orEmpty()
                                         val filters = getFilterList(itemUI.savedSearch, itemUI.source)
                                         val key = BrowseCacheKey.of(itemUI.source.id, BrowseKind.FEED, sanitized, filters, 1)
-                                        browseCache?.getOrFetch(key) {
+                                        browseCache?.getOrFetch(key, bypassCache = bypassCache) {
                                             itemUI.source.getSearchManga(1, sanitized, filters)
                                         } ?: itemUI.source.getSearchManga(1, sanitized, filters)
                                     }

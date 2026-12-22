@@ -230,12 +230,12 @@ class MangaCoverFetcher(
         val client = sourceLazy.value?.client ?: callFactoryLazy.value
         val requestUrl = resolveCoverRequestUrl(originalUrl)
         val usingProxy = requestUrl != originalUrl
-        var response = client.newCall(newRequest(requestUrl)).await()
+        var response = client.newCall(newRequest(requestUrl, attachSourceHeaders = !usingProxy)).await()
 
         if (usingProxy && DataSaverFallbackRegistry.isProxyRejection(response.code, response.header("Content-Type"))) {
             response.close()
             DataSaverFallbackRegistry.block(originalUrl)
-            response = client.newCall(newRequest(originalUrl)).await()
+            response = client.newCall(newRequest(originalUrl, attachSourceHeaders = true)).await()
         }
         // KMK <--
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
@@ -273,13 +273,15 @@ class MangaCoverFetcher(
     }
     // KMK <--
 
-    private fun newRequest(targetUrl: String = url!!): Request {
+    private fun newRequest(targetUrl: String = url!!, attachSourceHeaders: Boolean = true): Request {
         val request = Request.Builder().apply {
             url(targetUrl)
 
-            val sourceHeaders = sourceLazy.value?.headers
-            if (sourceHeaders != null) {
-                headers(sourceHeaders)
+            if (attachSourceHeaders) {
+                val sourceHeaders = sourceLazy.value?.headers
+                if (sourceHeaders != null) {
+                    headers(sourceHeaders)
+                }
             }
         }
 

@@ -183,7 +183,9 @@ fun Screen.feedTab(
                         },
                         selection = bulkFavoriteState.selection,
                         // KMK <--
-                        onRefresh = screenModel::init,
+                        // KMK -->
+                        onRefresh = { screenModel.init(bypassCache = true) },
+                        // KMK <--
                         getMangaState = { manga -> screenModel.getManga(initialManga = manga) },
                     )
                 }

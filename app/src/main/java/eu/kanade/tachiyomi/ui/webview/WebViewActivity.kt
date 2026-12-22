@@ -108,9 +108,12 @@ class WebViewActivity : BaseActivity() {
     // AM (DISCORD) -->
     override fun onDestroy() {
         // KMK -->
-        cfResolveKey?.let { key ->
-            cfResolveKey = null
-            captchaAutoResolveCoordinator.notifyResolveClosed(key, assistUrl)
+        // Only notify closure when actually finishing so rotation doesn't fail the solve
+        if (isFinishing) {
+            cfResolveKey?.let { key ->
+                cfResolveKey = null
+                captchaAutoResolveCoordinator.notifyResolveClosed(key, assistUrl)
+            }
         }
         // KMK <--
         with(DiscordRPCService) {

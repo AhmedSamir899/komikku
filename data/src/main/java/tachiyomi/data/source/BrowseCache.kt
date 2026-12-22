@@ -175,6 +175,7 @@ class BrowseCache(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
+    private val diskLock = Any()
     private val memory = object : LinkedHashMap<String, CachedMangasPage>(32, 0.75f, true) {}
 
     val sizeBytes: Long
@@ -263,23 +264,23 @@ class BrowseCache(
         putInMemory(storageKey, entry)
 
         if (!diskEnabledProvider()) return
-        try {
-            if (!cacheDir.exists()) {
-                cacheDir.mkdirs()
-            }
-            val target = File(cacheDir, "$storageKey$JSON_SUFFIX")
-            val tmp = File(cacheDir, "$storageKey$TMP_SUFFIX")
-            tmp.writeText(json.encodeToString(CachedMangasPage.serializer(), entry), Charsets.UTF_8)
-            if (target.exists()) {
-                target.delete()
-            }
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
+        synchronized(diskLock) {
+            val tmp = File(cacheDir, "$storageKey.${System.nanoTime()}$TMP_SUFFIX")
+            try {
+                if (!cacheDir.exists()) {
+                    cacheDir.mkdirs()
+                }
+                val target = File(cacheDir, "$storageKey$JSON_SUFFIX")
+                tmp.writeText(json.encodeToString(CachedMangasPage.serializer(), entry), Charsets.UTF_8)
+                // POSIX renameTo replaces atomically; never delete target first
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                pruneDiskIfNeeded()
+            } catch (_: Throwable) {
                 tmp.delete()
             }
-            pruneDiskIfNeeded()
-        } catch (_: Throwable) {
-            // Best-effort disk cache write
         }
     }
 
@@ -340,19 +341,11 @@ class BrowseCache(
         if (files.size <= maxDisk) return
         val targetCount = (maxDisk * PRUNE_TARGET_RATIO).toInt().coerceAtLeast(1)
         val sorted = files.sortedWith(
-            compareBy<File> { readCachedAtOrLastModified(it) }.thenBy { it.name },
+            compareBy<File> { it.lastModified() }.thenBy { it.name },
         )
         val removeCount = (sorted.size - targetCount).coerceAtLeast(0)
         for (i in 0 until removeCount) {
             sorted[i].delete()
-        }
-    }
-
-    private fun readCachedAtOrLastModified(file: File): Long {
-        return try {
-            json.decodeFromString<CachedMangasPage>(file.readText(Charsets.UTF_8)).cachedAtEpochMs
-        } catch (_: Throwable) {
-            file.lastModified()
         }
     }
 
