@@ -172,6 +172,7 @@ class BrowseCache(
     private val ttlMsProvider: () -> Long = { DEFAULT_TTL_MS },
     private val maxMemoryEntriesProvider: () -> Int = { DEFAULT_MAX_MEMORY_ENTRIES },
     private val maxDiskEntriesProvider: () -> Int = { DEFAULT_MAX_DISK_ENTRIES },
+    private val maxDiskBytesProvider: () -> Long = { DEFAULT_MAX_DISK_BYTES },
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
@@ -216,15 +217,16 @@ class BrowseCache(
 
     fun get(key: BrowseCacheKey): MangasPage? {
         if (!enabledProvider()) return null
-        val ttlMs = ttlMsProvider().coerceAtLeast(0L)
-        if (ttlMs <= 0L) return null
+        val ttlMs = ttlMsProvider()
+        if (ttlMs == 0L) return null
+        val neverExpires = ttlMs < 0L
         val storageKey = key.storageKey
         val now = nowMillis()
 
         synchronized(lock) {
             val inMem = memory[storageKey]
             if (inMem != null) {
-                if (now - inMem.cachedAtEpochMs < ttlMs) {
+                if (neverExpires || now - inMem.cachedAtEpochMs < ttlMs) {
                     return inMem.toMangasPage()
                 }
                 memory.remove(storageKey)
@@ -241,7 +243,7 @@ class BrowseCache(
             return null
         }
 
-        if (entry.sourceId != key.sourceId || now - entry.cachedAtEpochMs >= ttlMs) {
+        if (entry.sourceId != key.sourceId || (!neverExpires && now - entry.cachedAtEpochMs >= ttlMs)) {
             file.delete()
             return null
         }
@@ -322,7 +324,8 @@ class BrowseCache(
     }
 
     private fun putInMemory(storageKey: String, entry: CachedMangasPage) {
-        val maxEntries = maxMemoryEntriesProvider().coerceAtLeast(1)
+        val rawMax = maxMemoryEntriesProvider()
+        val maxEntries = if (rawMax <= 0) MAX_SAFE_MEMORY_ENTRIES else rawMax.coerceAtMost(MAX_SAFE_MEMORY_ENTRIES)
         synchronized(lock) {
             memory[storageKey] = entry
             val iterator = memory.entries.iterator()
@@ -334,26 +337,48 @@ class BrowseCache(
     }
 
     private fun pruneDiskIfNeeded() {
-        val maxDisk = maxDiskEntriesProvider().coerceAtLeast(1)
+        val maxDiskEntries = maxDiskEntriesProvider()
+        val maxDiskBytes = maxDiskBytesProvider()
+        val checkEntries = maxDiskEntries > 0
+        val checkBytes = maxDiskBytes > 0L
+        if (!checkEntries && !checkBytes) return
+
         val files = cacheDir.listFiles()
             ?.filter { it.isFile && it.name.endsWith(JSON_SUFFIX) }
             ?: return
-        if (files.size <= maxDisk) return
-        val targetCount = (maxDisk * PRUNE_TARGET_RATIO).toInt().coerceAtLeast(1)
+        if (files.isEmpty()) return
+
+        var totalBytes = if (checkBytes) files.sumOf { it.length() } else 0L
+        val exceedsEntries = checkEntries && files.size > maxDiskEntries
+        val exceedsBytes = checkBytes && totalBytes > maxDiskBytes
+        if (!exceedsEntries && !exceedsBytes) return
+
+        val targetCount = if (checkEntries) (maxDiskEntries * PRUNE_TARGET_RATIO).toInt().coerceAtLeast(1) else Int.MAX_VALUE
+        val targetBytes = if (checkBytes) (maxDiskBytes * PRUNE_TARGET_RATIO).toLong().coerceAtLeast(1L) else Long.MAX_VALUE
+
         val sorted = files.sortedWith(
             compareBy<File> { it.lastModified() }.thenBy { it.name },
         )
-        val removeCount = (sorted.size - targetCount).coerceAtLeast(0)
-        for (i in 0 until removeCount) {
-            sorted[i].delete()
+        var remainingCount = sorted.size
+        for (file in sorted) {
+            val needMoreEntries = checkEntries && remainingCount > targetCount
+            val needMoreBytes = checkBytes && totalBytes > targetBytes
+            if (!needMoreEntries && !needMoreBytes) break
+            val fileLen = file.length()
+            if (file.delete()) {
+                remainingCount--
+                totalBytes -= fileLen
+            }
         }
     }
 
     companion object {
         const val DIR_NAME = "browse_cache"
-        const val DEFAULT_TTL_MS = 30L * 60L * 1000L
-        const val DEFAULT_MAX_MEMORY_ENTRIES = 100
-        const val DEFAULT_MAX_DISK_ENTRIES = 200
+        const val DEFAULT_TTL_MS = 24L * 60L * 60L * 1000L
+        const val DEFAULT_MAX_MEMORY_ENTRIES = 1000
+        const val DEFAULT_MAX_DISK_ENTRIES = 5000
+        const val DEFAULT_MAX_DISK_BYTES = 0L
+        const val MAX_SAFE_MEMORY_ENTRIES = 50_000
         private const val PRUNE_TARGET_RATIO = 0.75
         private const val JSON_SUFFIX = ".json"
         private const val TMP_SUFFIX = ".tmp"

@@ -103,6 +103,67 @@ class BrowseCacheTest {
         tempDir.listFiles()?.count { it.name.endsWith(".json") } shouldBe 0
     }
 
+    @Test
+    fun `prunes disk cache by byte size when max disk entries is unlimited`() {
+        var now = 1_000L
+        val probeDir = File(tempDir, "probe").apply { mkdirs() }
+        val probeCache = BrowseCache(cacheDir = probeDir, nowMillis = { now })
+        val probeKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 0)
+        probeCache.put(probeKey, samplePage("/m/0", "T0"))
+        val entryBytes = File(probeDir, "${probeKey.storageKey}.json").length()
+
+        // Allow ~4 entries by byte size, unlimited entries (0)
+        val maxBytes = entryBytes * 4L
+        val targetDir = File(tempDir, "sized").apply { mkdirs() }
+        val cache = BrowseCache(
+            cacheDir = targetDir,
+            maxDiskEntriesProvider = { 0 },
+            maxDiskBytesProvider = { maxBytes },
+            nowMillis = { now },
+        )
+
+        repeat(6) { idx ->
+            now += 100L
+            val key = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = idx + 1)
+            cache.put(key, samplePage("/m/$idx", "T$idx"))
+            File(targetDir, "${key.storageKey}.json").setLastModified(now)
+        }
+
+        // Pruning targets 75% of maxBytes (~3 entries)
+        val remainingFiles = targetDir.listFiles()?.filter { it.name.endsWith(".json") }.orEmpty()
+        (remainingFiles.sumOf { it.length() } <= (maxBytes * 0.75).toLong()) shouldBe true
+        (remainingFiles.size < 6) shouldBe true
+        // Oldest entry (page 1) should be gone; newest entry (page 6) should remain
+        val oldestKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 1)
+        val newestKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 6)
+        File(targetDir, "${oldestKey.storageKey}.json").exists() shouldBe false
+        File(targetDir, "${newestKey.storageKey}.json").exists() shouldBe true
+    }
+
+    @Test
+    fun `never expires entries when ttlMsProvider returns negative value`() {
+        var now = 1_000L
+        val cache = BrowseCache(
+            cacheDir = tempDir,
+            ttlMsProvider = { -1L },
+            nowMillis = { now },
+        )
+        val key = BrowseCacheKey.of(99L, BrowseKind.SEARCH, query = "evergreen", page = 1)
+        cache.put(key, samplePage("/m/forever", "Evergreen"))
+
+        // Advance 10 years
+        now += 10L * 365L * 24L * 60L * 60L * 1000L
+        cache.get(key) shouldNotBe null
+
+        // Reload from disk with a fresh instance
+        val reloaded = BrowseCache(
+            cacheDir = tempDir,
+            ttlMsProvider = { -1L },
+            nowMillis = { now },
+        )
+        reloaded.get(key)?.mangas?.firstOrNull()?.url shouldBe "/m/forever"
+    }
+
     private fun samplePage(url: String, title: String) = MangasPage(
         mangas = listOf(
             SManga.create().also {

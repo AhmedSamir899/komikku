@@ -217,15 +217,44 @@ class AppModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             val sourcePreferences = get<SourcePreferences>()
+            val browseCacheDir = app.filesDir.resolve(BrowseCache.DIR_NAME)
+            val legacyBrowseCacheDir = app.cacheDir.resolve(BrowseCache.DIR_NAME)
+            if (legacyBrowseCacheDir.isDirectory) {
+                if (!browseCacheDir.exists()) {
+                    browseCacheDir.mkdirs()
+                }
+                legacyBrowseCacheDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.endsWith(".json")) {
+                        val target = browseCacheDir.resolve(file.name)
+                        if (!target.exists() && !file.renameTo(target)) {
+                            runCatching { file.copyTo(target, overwrite = false) }
+                        }
+                    }
+                    file.delete()
+                }
+                legacyBrowseCacheDir.delete()
+            }
             BrowseCache(
-                cacheDir = app.cacheDir.resolve(BrowseCache.DIR_NAME),
+                cacheDir = browseCacheDir,
                 context = app,
                 json = get(),
                 enabledProvider = { sourcePreferences.browseCacheEnabled.get() },
                 diskEnabledProvider = { sourcePreferences.browseCacheDiskEnabled.get() },
-                ttlMsProvider = { sourcePreferences.browseCacheTtlMinutes.get().toLong().coerceAtLeast(0L) * 60_000L },
-                maxMemoryEntriesProvider = { sourcePreferences.browseCacheMaxMemoryEntries.get().coerceIn(20, 500) },
-                maxDiskEntriesProvider = { sourcePreferences.browseCacheMaxDiskEntries.get().coerceIn(50, 1000) },
+                ttlMsProvider = {
+                    val minutes = sourcePreferences.browseCacheTtlMinutes.get()
+                    if (minutes < 0) -1L else minutes.toLong() * 60_000L
+                },
+                maxMemoryEntriesProvider = {
+                    val max = sourcePreferences.browseCacheMaxMemoryEntries.get()
+                    if (max <= 0) 0 else max.coerceAtMost(BrowseCache.MAX_SAFE_MEMORY_ENTRIES)
+                },
+                maxDiskEntriesProvider = {
+                    val max = sourcePreferences.browseCacheMaxDiskEntries.get()
+                    if (max <= 0) 0 else max.coerceAtMost(BrowseCache.MAX_SAFE_MEMORY_ENTRIES)
+                },
+                maxDiskBytesProvider = {
+                    sourcePreferences.browseCacheMaxSizeMb.get().toLong().coerceAtLeast(0L) * 1024L * 1024L
+                },
             )
         }
         addSingletonFactory { CloudflareHostCooldown.Default }

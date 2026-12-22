@@ -159,9 +159,10 @@ class SourcePreferences(
 
     val browseCacheEnabled: Preference<Boolean> = preferenceStore.getBoolean("browse_cache_enabled", true)
     val browseCacheDiskEnabled: Preference<Boolean> = preferenceStore.getBoolean("browse_cache_disk_enabled", true)
-    val browseCacheTtlMinutes: Preference<Int> = preferenceStore.getInt("browse_cache_ttl_minutes", 30)
-    val browseCacheMaxMemoryEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_memory_entries", 100)
-    val browseCacheMaxDiskEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_disk_entries", 200)
+    val browseCacheTtlMinutes: Preference<Int> = preferenceStore.getInt("browse_cache_ttl_minutes", 1440)
+    val browseCacheMaxSizeMb: Preference<Int> = preferenceStore.getInt("browse_cache_max_size_mb", 256)
+    val browseCacheMaxMemoryEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_memory_entries", 1000)
+    val browseCacheMaxDiskEntries: Preference<Int> = preferenceStore.getInt("browse_cache_max_disk_entries", 5000)
 
     val dataSaverCoverEnabled: Preference<Boolean> = preferenceStore.getBoolean("data_saver_cover_enabled", false)
     val dataSaverLibraryCovers: Preference<Boolean> = preferenceStore.getBoolean("data_saver_library_covers", false)

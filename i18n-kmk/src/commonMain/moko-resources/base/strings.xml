@@ -276,13 +276,17 @@
     <string name="pref_browse_cache_disk_enabled">Persist browse cache on disk</string>
     <string name="pref_browse_cache_disk_enabled_summary">Keeps cached browse pages across app restarts</string>
     <string name="pref_browse_cache_ttl">Browse cache TTL</string>
+    <string name="pref_browse_cache_disk_size">Browse cache disk size limit</string>
     <string name="pref_browse_cache_memory_limit">Browse cache memory limit</string>
     <string name="pref_browse_cache_disk_limit">Browse cache disk file limit</string>
     <string name="pref_browse_cache_entries">%d entries</string>
+    <string name="pref_browse_cache_unlimited">Unlimited</string>
     <string name="pref_clear_browse_cache">Clear browse &amp; search cache</string>
     <string name="pref_clear_browse_cache_summary">Used: %1$s (%2$d memory / %3$d disk entries)</string>
     <string name="ttl_minutes">%d min</string>
     <string name="ttl_hours">%d hr</string>
+    <string name="ttl_days">%d days</string>
+    <string name="ttl_never">Never expire</string>
     <!-- Custom build: Cover DataSaver -->
     <string name="pref_data_saver_cover_enabled">Compress Browse &amp; Search covers</string>
     <string name="pref_data_saver_cover_enabled_summary">Resizes and compresses non-library cover thumbnails via DataSaver</string>
