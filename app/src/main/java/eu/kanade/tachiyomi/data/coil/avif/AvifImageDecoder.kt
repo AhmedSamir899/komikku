@@ -324,7 +324,7 @@ class AvifImageDecoder(
         }
     }
 
-    private data class FileMeta(
+    internal data class FileMeta(
         val path: String,
         val length: Long,
         val lastModifiedMillis: Long,
