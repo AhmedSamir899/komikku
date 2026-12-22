@@ -76,6 +76,9 @@ class SourceRepositoryImpl(
         sourceId: Long,
         query: String,
         filterList: FilterList,
+        // KMK -->
+        bypassCache: Boolean,
+        // KMK <--
     ): SourcePagingSource {
         val source = sourceManager.getOrStub(sourceId)
         // SY -->
@@ -83,27 +86,43 @@ class SourceRepositoryImpl(
             return EHentaiSearchPagingSource(source, query, filterList)
         }
         // SY <--
-        return SourceSearchPagingSource(source, query, filterList)
+        // KMK -->
+        return SourceSearchPagingSource(source, query, filterList, bypassCache = bypassCache)
+        // KMK <--
     }
 
-    override fun getPopular(sourceId: Long): SourcePagingSource {
+    override fun getPopular(
+        sourceId: Long,
+        // KMK -->
+        bypassCache: Boolean,
+        // KMK <--
+    ): SourcePagingSource {
         val source = sourceManager.getOrStub(sourceId)
         // SY -->
         if (source.isEhBasedSource()) {
             return EHentaiPopularPagingSource(source)
         }
         // SY <--
-        return SourcePopularPagingSource(source)
+        // KMK -->
+        return SourcePopularPagingSource(source, bypassCache = bypassCache)
+        // KMK <--
     }
 
-    override fun getLatest(sourceId: Long): SourcePagingSource {
+    override fun getLatest(
+        sourceId: Long,
+        // KMK -->
+        bypassCache: Boolean,
+        // KMK <--
+    ): SourcePagingSource {
         val source = sourceManager.getOrStub(sourceId)
         // SY -->
         if (source.isEhBasedSource()) {
             return EHentaiLatestPagingSource(source)
         }
         // SY <--
-        return SourceLatestPagingSource(source)
+        // KMK -->
+        return SourceLatestPagingSource(source, bypassCache = bypassCache)
+        // KMK <--
     }
 
     private fun mapSourceToDomainSource(source: Source): DomainSource = DomainSource(

@@ -33,6 +33,9 @@ import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
+// KMK -->
+import tachiyomi.presentation.core.components.material.PullRefresh
+// KMK <--
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -60,6 +63,7 @@ fun BrowseSourceContent(
     onMangaLongClick: (Manga) -> Unit,
     // KMK -->
     selection: List<Manga>,
+    onRefresh: () -> Unit = {},
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -110,7 +114,12 @@ fun BrowseSourceContent(
                     EmptyScreenAction(
                         stringRes = MR.strings.action_retry,
                         icon = Icons.Outlined.Refresh,
-                        onClick = mangaList::refresh,
+                        // KMK -->
+                        onClick = {
+                            onRefresh()
+                            mangaList.refresh()
+                        },
+                        // KMK <--
                     ),
                     // SY -->
                     if (onWebViewClick != null) {
@@ -139,26 +148,19 @@ fun BrowseSourceContent(
         return
     }
 
-    // SY -->
-    if (source?.isEhBasedSource() == true && ehentaiBrowseDisplayMode) {
-        BrowseSourceEHentaiList(
-            mangaList = mangaList,
-            contentPadding = contentPadding,
-            onMangaClick = onMangaClick,
-            onMangaLongClick = onMangaLongClick,
-            // KMK -->
-            selection = selection,
-            // KMK <--
-        )
-        return
-    }
-    // SY <--
-
-    when (displayMode) {
-        LibraryDisplayMode.ComfortableGrid -> {
-            BrowseSourceComfortableGrid(
+    // KMK -->
+    PullRefresh(
+        refreshing = mangaList.loadState.refresh is LoadState.Loading,
+        onRefresh = {
+            onRefresh()
+            mangaList.refresh()
+        },
+    ) {
+        // KMK <--
+        // SY -->
+        if (source?.isEhBasedSource() == true && ehentaiBrowseDisplayMode) {
+            BrowseSourceEHentaiList(
                 mangaList = mangaList,
-                columns = columns,
                 contentPadding = contentPadding,
                 onMangaClick = onMangaClick,
                 onMangaLongClick = onMangaLongClick,
@@ -166,46 +168,67 @@ fun BrowseSourceContent(
                 selection = selection,
                 // KMK <--
             )
+            // KMK -->
+            return@PullRefresh
+            // KMK <--
+        }
+        // SY <--
+
+        when (displayMode) {
+            LibraryDisplayMode.ComfortableGrid -> {
+                BrowseSourceComfortableGrid(
+                    mangaList = mangaList,
+                    columns = columns,
+                    contentPadding = contentPadding,
+                    onMangaClick = onMangaClick,
+                    onMangaLongClick = onMangaLongClick,
+                    // KMK -->
+                    selection = selection,
+                    // KMK <--
+                )
+            }
+            // KMK -->
+            LibraryDisplayMode.ComfortableGridPanorama -> {
+                BrowseSourceComfortableGrid(
+                    mangaList = mangaList,
+                    columns = columns,
+                    contentPadding = contentPadding,
+                    onMangaClick = onMangaClick,
+                    onMangaLongClick = onMangaLongClick,
+                    // KMK -->
+                    selection = selection,
+                    usePanoramaCover = true,
+                    // KMK <--
+                )
+            }
+            // KMK <--
+            LibraryDisplayMode.List -> {
+                BrowseSourceList(
+                    mangaList = mangaList,
+                    contentPadding = contentPadding,
+                    onMangaClick = onMangaClick,
+                    onMangaLongClick = onMangaLongClick,
+                    // KMK -->
+                    selection = selection,
+                    // KMK <--
+                )
+            }
+            LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+                BrowseSourceCompactGrid(
+                    mangaList = mangaList,
+                    columns = columns,
+                    contentPadding = contentPadding,
+                    onMangaClick = onMangaClick,
+                    onMangaLongClick = onMangaLongClick,
+                    // KMK -->
+                    selection = selection,
+                    // KMK <--
+                )
+            }
         }
         // KMK -->
-        LibraryDisplayMode.ComfortableGridPanorama -> {
-            BrowseSourceComfortableGrid(
-                mangaList = mangaList,
-                columns = columns,
-                contentPadding = contentPadding,
-                onMangaClick = onMangaClick,
-                onMangaLongClick = onMangaLongClick,
-                // KMK -->
-                selection = selection,
-                usePanoramaCover = true,
-                // KMK <--
-            )
-        }
-        // KMK <--
-        LibraryDisplayMode.List -> {
-            BrowseSourceList(
-                mangaList = mangaList,
-                contentPadding = contentPadding,
-                onMangaClick = onMangaClick,
-                onMangaLongClick = onMangaLongClick,
-                // KMK -->
-                selection = selection,
-                // KMK <--
-            )
-        }
-        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
-            BrowseSourceCompactGrid(
-                mangaList = mangaList,
-                columns = columns,
-                contentPadding = contentPadding,
-                onMangaClick = onMangaClick,
-                onMangaLongClick = onMangaLongClick,
-                // KMK -->
-                selection = selection,
-                // KMK <--
-            )
-        }
     }
+    // KMK <--
 }
 
 @Composable

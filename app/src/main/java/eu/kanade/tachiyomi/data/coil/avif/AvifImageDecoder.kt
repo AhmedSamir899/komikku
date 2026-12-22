@@ -58,11 +58,25 @@ class AvifImageDecoder(
 
             val frameCount = decoder.frameCount
             if (frameCount > 1 && animatedEnabled) {
+                var ownsDecoder = true
                 return try {
-                    decodeAnimated(decoder, buffer, fileMeta, tempFile, info.width, info.height, dstWidth, dstHeight, bitmapConfig)
+                    decodeAnimated(
+                        decoder = decoder,
+                        buffer = buffer,
+                        fileMeta = fileMeta,
+                        tempFile = tempFile,
+                        srcWidth = info.width,
+                        srcHeight = info.height,
+                        requestedWidth = dstWidth,
+                        requestedHeight = dstHeight,
+                        bitmapConfig = bitmapConfig,
+                        onOwnershipTransferred = { ownsDecoder = false },
+                    )
                 } catch (e: Throwable) {
-                    decoder.release()
-                    keepAvifInputReachable(buffer)
+                    if (ownsDecoder) {
+                        decoder.release()
+                        keepAvifInputReachable(buffer)
+                    }
                     throw e
                 }
             }
@@ -128,6 +142,7 @@ class AvifImageDecoder(
         requestedWidth: Int,
         requestedHeight: Int,
         bitmapConfig: Bitmap.Config,
+        onOwnershipTransferred: () -> Unit,
     ): DecodeResult {
         val frameCount = decoder.frameCount
         val policy = policyProvider()
@@ -147,6 +162,7 @@ class AvifImageDecoder(
                 // Capture dimensions BEFORE releasing native decoder to avoid use-after-free
                 val decodedWidth = decoder.width
                 val decodedHeight = decoder.height
+                onOwnershipTransferred()
                 decoder.release()
                 keepAvifInputReachable(buffer)
                 tempFile?.delete()
@@ -160,6 +176,7 @@ class AvifImageDecoder(
         val totalPixels = requestedWidth.toLong() * requestedHeight.toLong() * frameCount.toLong()
         if (totalPixels <= 0L || totalPixels > MAX_ANIMATION_PIXELS) {
             // Gracefully fall back to static frame 0 instead of failing oversized animations
+            onOwnershipTransferred()
             return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, srcWidth, srcHeight, requestedWidth, requestedHeight, bitmapConfig)
         }
 
@@ -170,7 +187,10 @@ class AvifImageDecoder(
             bytesPerPixel = bytesPerPixel,
             memoryBudgetBytes = policy.memoryBudgetBytes,
             allowDownsampling = policy.allowDownsampling,
-        ) ?: return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, srcWidth, srcHeight, requestedWidth, requestedHeight, bitmapConfig)
+        ) ?: run {
+            onOwnershipTransferred()
+            return decodeStaticFromDecoder(decoder, buffer, fileMeta, tempFile, srcWidth, srcHeight, requestedWidth, requestedHeight, bitmapConfig)
+        }
 
         val (dstWidth, dstHeight) = targetSize
         val durationsSec = decoder.frameDurations

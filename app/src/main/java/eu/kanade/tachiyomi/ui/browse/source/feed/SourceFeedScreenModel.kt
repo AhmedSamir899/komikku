@@ -228,7 +228,11 @@ open class SourceFeedScreenModel(
 
     // KMK -->
     fun refresh() {
-        getFeed(state.value.items, bypassCache = true)
+        val currentItems = state.value.items
+        if (currentItems.isEmpty()) return
+        val clearedItems = currentItems.map { it.withResults(null) }.toImmutableList()
+        mutableState.update { it.copy(items = clearedItems) }
+        getFeed(clearedItems, bypassCache = true)
     }
     // KMK <--
 

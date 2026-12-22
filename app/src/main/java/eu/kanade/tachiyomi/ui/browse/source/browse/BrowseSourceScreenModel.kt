@@ -94,6 +94,9 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
 import java.time.Instant
+// KMK -->
+import java.util.concurrent.atomic.AtomicBoolean
+// KMK <--
 import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
 
 open class BrowseSourceScreenModel(
@@ -445,8 +448,23 @@ open class BrowseSourceScreenModel(
     }
 
     // SY -->
+    // KMK -->
+    private val nextRefreshBypassesCache = AtomicBoolean(false)
+
+    fun markNextRefreshBypassCache() {
+        nextRefreshBypassesCache.set(true)
+    }
+    // KMK <--
+
     open fun createSourcePagingSource(query: String, filters: FilterList): SourcePagingSource {
-        return getRemoteManga(sourceId, query, filters)
+        // KMK -->
+        return getRemoteManga(
+            sourceId = sourceId,
+            query = query,
+            filterList = filters,
+            bypassCache = nextRefreshBypassesCache.getAndSet(false),
+        )
+        // KMK <--
     }
     // SY <--
 

@@ -2,6 +2,9 @@ package eu.kanade.presentation.browse
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.PaddingValues
+// KMK -->
+import androidx.compose.foundation.layout.fillMaxSize
+// KMK <--
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
@@ -11,9 +14,17 @@ import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+// KMK -->
+import androidx.compose.runtime.LaunchedEffect
+// KMK <--
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+// KMK -->
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+// KMK <--
 import androidx.compose.ui.Modifier
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
@@ -30,6 +41,9 @@ import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+// KMK -->
+import kotlinx.coroutines.delay
+// KMK <--
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.FeedSavedSearch
 import tachiyomi.domain.source.model.SavedSearch
@@ -37,11 +51,17 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+// KMK -->
+import tachiyomi.presentation.core.components.material.PullRefresh
+// KMK <--
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.plus
+// KMK -->
+import kotlin.time.Duration.Companion.seconds
+// KMK <--
 
 sealed class SourceFeedUI {
     abstract val id: Long
@@ -114,6 +134,7 @@ fun SourceFeedScreen(
     onSortFeedClick: (() -> Unit)?,
     onLongClickManga: (Manga) -> Unit,
     bulkFavoriteScreenModel: BulkFavoriteScreenModel,
+    onRefresh: () -> Unit,
     // KMK <--
 ) {
     // KMK -->
@@ -182,23 +203,44 @@ fun SourceFeedScreen(
             when (state) {
                 true -> LoadingScreen()
                 false -> {
-                    SourceFeedList(
-                        items = items,
-                        paddingValues = paddingValues,
-                        getMangaState = getMangaState,
-                        onClickBrowse = onClickBrowse,
-                        onClickLatest = onClickLatest,
-                        onClickSavedSearch = onClickSavedSearch,
-                        // KMK -->
-                        // onClickDelete = onClickDelete,
-                        onLongClickFeed = onLongClickFeed,
+                    // KMK -->
+                    val isLoadingItems = items.any { it.results == null }
+                    var refreshing by remember { mutableStateOf(false) }
+                    LaunchedEffect(refreshing) {
+                        if (refreshing) {
+                            delay(1.seconds)
+                            refreshing = false
+                        }
+                    }
+                    PullRefresh(
+                        refreshing = refreshing && isLoadingItems,
+                        onRefresh = {
+                            refreshing = true
+                            onRefresh()
+                        },
+                        enabled = !isLoadingItems,
+                    ) {
                         // KMK <--
-                        onClickManga = onClickManga,
+                        SourceFeedList(
+                            items = items,
+                            paddingValues = paddingValues,
+                            getMangaState = getMangaState,
+                            onClickBrowse = onClickBrowse,
+                            onClickLatest = onClickLatest,
+                            onClickSavedSearch = onClickSavedSearch,
+                            // KMK -->
+                            // onClickDelete = onClickDelete,
+                            onLongClickFeed = onLongClickFeed,
+                            // KMK <--
+                            onClickManga = onClickManga,
+                            // KMK -->
+                            onLongClickManga = onLongClickManga,
+                            selection = bulkFavoriteState.selection,
+                            // KMK <--
+                        )
                         // KMK -->
-                        onLongClickManga = onLongClickManga,
-                        selection = bulkFavoriteState.selection,
-                        // KMK <--
-                    )
+                    }
+                    // KMK <--
                 }
             }
         }
@@ -225,6 +267,9 @@ fun SourceFeedList(
 ) {
     ScrollbarLazyColumn(
         contentPadding = paddingValues + topSmallPaddingValues,
+        // KMK -->
+        modifier = Modifier.fillMaxSize(),
+        // KMK <--
     ) {
         // KMK -->
         items(

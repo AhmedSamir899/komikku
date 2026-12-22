@@ -176,6 +176,7 @@ class SourceFeedScreen(val sourceId: Long) : Screen() {
                         }
                     },
                     bulkFavoriteScreenModel = bulkFavoriteScreenModel,
+                    onRefresh = screenModel::refresh,
                     // KMK <--
                 )
             }

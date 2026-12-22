@@ -406,6 +406,7 @@ data class BrowseSourceScreen(
                 },
                 // KMK -->
                 selection = bulkFavoriteState.selection,
+                onRefresh = screenModel::markNextRefreshBypassCache,
                 // KMK <--
             )
         }

@@ -20,9 +20,26 @@ interface SourceRepository {
 
     fun getSourcesWithNonLibraryManga(): Flow<List<SourceWithCount>>
 
-    fun search(sourceId: Long, query: String, filterList: FilterList): SourcePagingSource
+    fun search(
+        sourceId: Long,
+        query: String,
+        filterList: FilterList,
+        // KMK -->
+        bypassCache: Boolean = false,
+        // KMK <--
+    ): SourcePagingSource
 
-    fun getPopular(sourceId: Long): SourcePagingSource
+    fun getPopular(
+        sourceId: Long,
+        // KMK -->
+        bypassCache: Boolean = false,
+        // KMK <--
+    ): SourcePagingSource
 
-    fun getLatest(sourceId: Long): SourcePagingSource
+    fun getLatest(
+        sourceId: Long,
+        // KMK -->
+        bypassCache: Boolean = false,
+        // KMK <--
+    ): SourcePagingSource
 }
