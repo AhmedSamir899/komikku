@@ -296,8 +296,9 @@ class AvifImageDecoder(
     }
 
     private fun maybeCopyToHardware(bitmap: Bitmap): Bitmap {
-        // Avoid MIUI hardware bitmap stalls/artifacts and extra GPU uploads on small cover thumbnails
-        if (disableHardwareBitmap || DeviceUtil.isMiui) return bitmap
+        // Controlled by the Reader -> AVIF toggle (defaults to true on MIUI to avoid stalls/artifacts),
+        // and skip extra GPU uploads on small cover thumbnails
+        if (disableHardwareBitmap) return bitmap
         if (bitmap.width <= HW_COPY_MIN_DIMENSION && bitmap.height <= HW_COPY_MIN_DIMENSION) return bitmap
         if (options.bitmapConfig == Bitmap.Config.HARDWARE && !bitmap.isRecycled) {
             val hw = bitmap.copy(Bitmap.Config.HARDWARE, false)

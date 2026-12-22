@@ -122,8 +122,9 @@ class BrowseCacheTest {
             nowMillis = { now },
         )
 
-        repeat(6) { idx ->
-            now += 100L
+        // Insert 5 files so the final write exceeds maxBytes and triggers pruning down to 75% (3 entries)
+        repeat(5) { idx ->
+            now += 1_000L
             val key = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = idx + 1)
             cache.put(key, samplePage("/m/$idx", "T$idx"))
             File(targetDir, "${key.storageKey}.json").setLastModified(now)
@@ -132,10 +133,10 @@ class BrowseCacheTest {
         // Pruning targets 75% of maxBytes (~3 entries)
         val remainingFiles = targetDir.listFiles()?.filter { it.name.endsWith(".json") }.orEmpty()
         (remainingFiles.sumOf { it.length() } <= (maxBytes * 0.75).toLong()) shouldBe true
-        (remainingFiles.size < 6) shouldBe true
-        // Oldest entry (page 1) should be gone; newest entry (page 6) should remain
+        (remainingFiles.size < 5) shouldBe true
+        // Oldest entry (page 1) should be gone; newest entry (page 5) should remain
         val oldestKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 1)
-        val newestKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 6)
+        val newestKey = BrowseCacheKey.of(1L, BrowseKind.POPULAR, page = 5)
         File(targetDir, "${oldestKey.storageKey}.json").exists() shouldBe false
         File(targetDir, "${newestKey.storageKey}.json").exists() shouldBe true
     }
