@@ -41,8 +41,15 @@ import kotlin.random.Random
 
     private val httpCache: Cache by lazy {
         val sizeMb = preferences.httpCacheSizeMb.get().toLong().coerceIn(32L, 2048L)
+        val cacheDir = File(context.filesDir, "persistent_cache/network_cache").apply {
+            mkdirs()
+        }
+        val legacyCacheDir = File(context.cacheDir, "network_cache")
+        if (legacyCacheDir.exists()) {
+            runCatching { legacyCacheDir.deleteRecursively() }
+        }
         Cache(
-            directory = File(context.cacheDir, "network_cache"),
+            directory = cacheDir,
             maxSize = sizeMb * 1024L * 1024L,
         )
     }

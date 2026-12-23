@@ -78,8 +78,19 @@ class ChapterCache(
     // --> EH
     // Cache size is in MB
     private fun setupDiskCache(cacheSize: Long): DiskLruCache {
+        // KMK -->
+        val chapterCacheDir = File(context.filesDir, "persistent_cache/chapter_disk_cache").apply {
+            mkdirs()
+        }
+        val legacyChapterCacheDir = File(context.cacheDir, "chapter_disk_cache")
+        if (legacyChapterCacheDir.exists()) {
+            runCatching { legacyChapterCacheDir.deleteRecursively() }
+        }
+        // KMK <--
         return DiskLruCache.open(
-            File(context.cacheDir, "chapter_disk_cache"),
+            // KMK -->
+            chapterCacheDir,
+            // KMK <--
             PARAMETER_APP_VERSION,
             PARAMETER_VALUE_COUNT,
             cacheSize * 1024 * 1024,

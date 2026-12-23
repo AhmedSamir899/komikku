@@ -217,22 +217,27 @@ class AppModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             val sourcePreferences = get<SourcePreferences>()
-            val browseCacheDir = app.filesDir.resolve(BrowseCache.DIR_NAME)
-            val legacyBrowseCacheDir = app.cacheDir.resolve(BrowseCache.DIR_NAME)
-            if (legacyBrowseCacheDir.isDirectory) {
-                if (!browseCacheDir.exists()) {
-                    browseCacheDir.mkdirs()
-                }
-                legacyBrowseCacheDir.listFiles()?.forEach { file ->
-                    if (file.isFile && file.name.endsWith(".json")) {
-                        val target = browseCacheDir.resolve(file.name)
-                        if (!target.exists() && !file.renameTo(target)) {
-                            runCatching { file.copyTo(target, overwrite = false) }
-                        }
+            val browseCacheDir = app.filesDir.resolve("persistent_cache/${BrowseCache.DIR_NAME}")
+            val legacyDirs = listOf(
+                app.filesDir.resolve(BrowseCache.DIR_NAME),
+                app.cacheDir.resolve(BrowseCache.DIR_NAME),
+            )
+            legacyDirs.forEach { legacyDir ->
+                if (legacyDir.isDirectory) {
+                    if (!browseCacheDir.exists()) {
+                        browseCacheDir.mkdirs()
                     }
-                    file.delete()
+                    legacyDir.listFiles()?.forEach { file ->
+                        if (file.isFile && file.name.endsWith(".json")) {
+                            val target = browseCacheDir.resolve(file.name)
+                            if (!target.exists() && !file.renameTo(target)) {
+                                runCatching { file.copyTo(target, overwrite = false) }
+                            }
+                        }
+                        file.delete()
+                    }
+                    runCatching { legacyDir.deleteRecursively() }
                 }
-                legacyBrowseCacheDir.delete()
             }
             BrowseCache(
                 cacheDir = browseCacheDir,

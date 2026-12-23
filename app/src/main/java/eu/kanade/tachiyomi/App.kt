@@ -310,10 +310,19 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 // SY <--
             }
 
+            // KMK -->
+            val imageCacheDir = context.filesDir.resolve("persistent_cache/image_cache").apply {
+                mkdirs()
+            }
+            val legacyImageCacheDir = context.cacheDir.resolve("image_cache")
+            if (legacyImageCacheDir.exists()) {
+                runCatching { legacyImageCacheDir.deleteRecursively() }
+            }
+            // KMK <--
             diskCache(
                 DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("image_cache"))
                     // KMK -->
+                    .directory(imageCacheDir)
                     .maxSizeBytes(coverCacheMaxBytes)
                     // KMK <--
                     .build(),
