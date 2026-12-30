@@ -19,6 +19,9 @@ import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addFactory
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.api.get
+import eu.kanade.domain.download.interactor.EstimateChapterSize
+import eu.kanade.tachiyomi.data.download.size.ChapterSizeEstimator
+import eu.kanade.tachiyomi.data.download.size.SourcePageSizeTracker
 
 class KMKDomainModule : InjektModule {
 
@@ -39,5 +42,11 @@ class KMKDomainModule : InjektModule {
         addFactory { InsertLibraryUpdateErrors(get()) }
 
         addFactory { RefreshExtensionStores(get(), get()) }
-    }
+
+        // KMK -->
+        addSingletonFactory { SourcePageSizeTracker(get()) }
+        addSingletonFactory { ChapterSizeEstimator(get(), get(), get(), get(), get()) }
+        addFactory { EstimateChapterSize(get()) }
+        // KMK <--
+}
 }

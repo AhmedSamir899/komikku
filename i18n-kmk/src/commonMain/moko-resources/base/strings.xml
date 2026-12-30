@@ -314,4 +314,26 @@
     <string name="pref_cf_active_cooldowns">%d active host cooldown(s)</string>
     <string name="pref_cf_cooldowns_cleared">Cloudflare host cooldowns cleared</string>
     <string name="duration_seconds">%ds</string>
+    <!-- KMK -->
+    <string name="action_check_chapter_size">Check size</string>
+    <string name="action_check_exact_chapter_size">Exact check</string>
+    <string name="chapter_size_checking">Checking size…</string>
+    <string name="chapter_size_check_failed">Size failed</string>
+    <string name="chapter_size_dialog_title">Chapter size estimate</string>
+    <string name="chapter_size_estimate_disclaimer">Rough estimate using HTTP HEAD headers only (no images downloaded).</string>
+    <string name="chapter_size_download_anyway">Download</string>
+    <string name="chapter_size_cancel">Cancel</string>
+    <string name="pref_category_chapter_size">Chapter size estimation</string>
+    <string name="pref_chapter_size_mode">Estimation mode</string>
+    <string name="pref_chapter_size_mode_sample">Sample 3 pages (recommended, ~4 requests)</string>
+    <string name="pref_chapter_size_mode_exact">Exact HEAD check (all pages)</string>
+    <string name="pref_chapter_size_mode_avg">Page count × saved average (1 request)</string>
+    <string name="pref_chapter_size_confirm_single">Confirm size before downloading single-chapter titles</string>
+    <string name="pref_chapter_size_confirm_single_summary">Show an estimate popup for one-shots/standalone entries before downloading</string>
+    <string name="pref_chapter_size_resolve_lazy">Resolve lazy image URLs</string>
+    <string name="pref_chapter_size_resolve_lazy_summary">May fetch extra HTML pages on some extensions; keep off to save data quota</string>
+    <string name="pref_chapter_size_clear_stats">Clear learned source page averages</string>
+    <string name="pref_chapter_size_clear_stats_summary">Reset saved per-source average page sizes used for fallback estimates</string>
+    <string name="chapter_size_stats_cleared">Cleared learned source size averages</string>
+    <!-- KMK -->
 </resources>

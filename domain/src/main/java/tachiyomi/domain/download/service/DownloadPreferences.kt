@@ -71,4 +71,14 @@ class DownloadPreferences(
             DOWNLOAD_NEW_CATEGORIES_EXCLUDE_PREF_KEY,
         )
     }
+
+    // KMK -->
+    fun chapterSizeEstimateMode() = preferenceStore.getString("chapter_size_estimate_mode", "sample_head")
+
+    fun resolveLazyImageUrlsForSize() = preferenceStore.getBoolean("chapter_size_resolve_lazy_urls", false)
+
+    fun confirmSingleChapterSize() = preferenceStore.getBoolean("chapter_size_confirm_single", false)
+
+    fun sourcePageSizeStats() = preferenceStore.getString("chapter_size_source_page_stats", "")
+    // KMK <--
 }

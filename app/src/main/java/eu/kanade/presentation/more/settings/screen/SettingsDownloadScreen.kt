@@ -25,6 +25,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.data.download.size.SourcePageSizeTracker
+import eu.kanade.tachiyomi.util.system.toast
+import tachiyomi.domain.download.model.SizeEstimateMode
 
 object SettingsDownloadScreen : SearchableSettings {
     @Suppress("unused")
@@ -80,6 +84,9 @@ object SettingsDownloadScreen : SearchableSettings {
             getDownloadAheadGroup(downloadPreferences = downloadPreferences),
             // KMK -->
             getDownloadCacheRenewInterval(downloadPreferences = downloadPreferences),
+            // KMK <--,
+            // KMK -->
+            getChapterSizeEstimationGroup(),
             // KMK <--
         )
     }
@@ -238,6 +245,48 @@ object SettingsDownloadScreen : SearchableSettings {
                     title = stringResource(KMR.strings.download_cache_renew_interval),
                 ),
                 Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.download_cache_renew_interval_info)),
+            ),
+        )
+    }
+    // KMK <--
+
+    // KMK -->
+    @Composable
+    private fun getChapterSizeEstimationGroup(): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val downloadPreferences = remember { Injekt.get<DownloadPreferences>() }
+        val tracker = remember { Injekt.get<SourcePageSizeTracker>() }
+        val clearedMsg = stringResource(KMR.strings.chapter_size_stats_cleared)
+        return Preference.PreferenceGroup(
+            title = stringResource(KMR.strings.pref_category_chapter_size),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = downloadPreferences.chapterSizeEstimateMode(),
+                    entries = persistentMapOf(
+                        SizeEstimateMode.SAMPLE_HEAD.prefValue to stringResource(KMR.strings.pref_chapter_size_mode_sample),
+                        SizeEstimateMode.EXACT_HEAD.prefValue to stringResource(KMR.strings.pref_chapter_size_mode_exact),
+                        SizeEstimateMode.PAGE_AVG_ONLY.prefValue to stringResource(KMR.strings.pref_chapter_size_mode_avg),
+                    ),
+                    title = stringResource(KMR.strings.pref_chapter_size_mode),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadPreferences.confirmSingleChapterSize(),
+                    title = stringResource(KMR.strings.pref_chapter_size_confirm_single),
+                    subtitle = stringResource(KMR.strings.pref_chapter_size_confirm_single_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadPreferences.resolveLazyImageUrlsForSize(),
+                    title = stringResource(KMR.strings.pref_chapter_size_resolve_lazy),
+                    subtitle = stringResource(KMR.strings.pref_chapter_size_resolve_lazy_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_chapter_size_clear_stats),
+                    subtitle = stringResource(KMR.strings.pref_chapter_size_clear_stats_summary),
+                    onClick = {
+                        tracker.clear()
+                        context.toast(clearedMsg)
+                    },
+                ),
             ),
         )
     }

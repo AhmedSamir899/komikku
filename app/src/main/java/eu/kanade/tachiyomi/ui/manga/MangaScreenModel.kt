@@ -169,6 +169,13 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import kotlin.math.floor
 import androidx.compose.runtime.State as RuntimeState
+import eu.kanade.domain.download.interactor.EstimateChapterSize
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import tachiyomi.domain.download.model.ChapterSizeState
+import tachiyomi.domain.download.model.SizeEstimateMode
 
 class MangaScreenModel(
     private val context: Context,
@@ -1317,6 +1324,26 @@ class MangaScreenModel(
         items: List<ChapterList.Item>,
         action: ChapterDownloadAction,
     ) {
+        // KMK -->
+        val kmkSuccess = state.value as? State.Success
+        if (
+            kmkSuccess != null &&
+            downloadPreferences.confirmSingleChapterSize().get() &&
+            (action == ChapterDownloadAction.START || action == ChapterDownloadAction.START_NOW) &&
+            items.size == 1 &&
+            kmkSuccess.chapters.size == 1
+        ) {
+            val targetChapter = items.first().chapter
+            if (!kmkConfirmedSingleDownloadIds.remove(targetChapter.id)) {
+                pendingSingleChapterDownload.value = targetChapter to {
+                    kmkConfirmedSingleDownloadIds.add(targetChapter.id)
+                    runChapterDownloadActions(items, action)
+                }
+                estimateChapterSize(targetChapter)
+                return
+            }
+        }
+        // KMK <--
         when (action) {
             ChapterDownloadAction.START -> {
                 startDownload(items.map { it.chapter }, false)
@@ -2105,6 +2132,71 @@ class MangaScreenModel(
             }
         }
     }
+
+    // KMK -->
+    private val downloadPreferences: tachiyomi.domain.download.service.DownloadPreferences by injectLazy()
+    private val estimateChapterSize: EstimateChapterSize by injectLazy()
+    private val kmkSizeCheckJobs = mutableMapOf<Long, Job>()
+    private val kmkConfirmedSingleDownloadIds = mutableSetOf<Long>()
+    private val _chapterSizeStates = MutableStateFlow<Map<Long, ChapterSizeState>>(emptyMap())
+    val chapterSizeStates: StateFlow<Map<Long, ChapterSizeState>> = _chapterSizeStates.asStateFlow()
+    val pendingSingleChapterDownload = MutableStateFlow<Pair<Chapter, () -> Unit>?>(null)
+
+    fun dismissSingleChapterSizeDialog() {
+        pendingSingleChapterDownload.value = null
+    }
+
+    fun estimateChapterSize(
+        chapter: Chapter,
+        modeOverride: SizeEstimateMode? = null,
+        forceRefresh: Boolean = false,
+    ) {
+        val currentState = state.value as? State.Success ?: return
+        kmkSizeCheckJobs[chapter.id]?.cancel()
+        kmkSizeCheckJobs[chapter.id] = screenModelScope.launch {
+            _chapterSizeStates.update { it + (chapter.id to ChapterSizeState.Loading()) }
+            try {
+                // Supports both normal entries and Komikku/SY Merged entries cleanly
+                val targetManga = if (chapter.mangaId != currentState.manga.id) {
+                    Injekt.get<GetManga>().await(chapter.mangaId) ?: currentState.manga
+                } else {
+                    currentState.manga
+                }
+                val targetSource = if (targetManga.source != currentState.source.id) {
+                    Injekt.get<SourceManager>().get(targetManga.source) ?: return@launch
+                } else {
+                    currentState.source
+                }
+                val estimate = estimateChapterSize.await(
+                    manga = targetManga,
+                    chapter = chapter,
+                    source = targetSource,
+                    modeOverride = modeOverride,
+                    forceRefresh = forceRefresh,
+                    onProgress = { checked, total ->
+                        _chapterSizeStates.update {
+                            it + (chapter.id to ChapterSizeState.Loading(checked, total))
+                        }
+                    },
+                )
+                _chapterSizeStates.update { it + (chapter.id to ChapterSizeState.Ready(estimate)) }
+            } catch (e: CancellationException) {
+                _chapterSizeStates.update { it - chapter.id }
+                throw e
+            } catch (e: Exception) {
+                xLogE("Chapter size check failed for ${chapter.id}", e)
+                _chapterSizeStates.update { it + (chapter.id to ChapterSizeState.Error(e.message)) }
+            } finally {
+                kmkSizeCheckJobs.remove(chapter.id)
+            }
+        }
+    }
+
+    fun cancelSizeEstimation(chapterId: Long) {
+        kmkSizeCheckJobs.remove(chapterId)?.cancel()
+        _chapterSizeStates.update { it - chapterId }
+    }
+    // KMK <--
 }
 
 // SY -->

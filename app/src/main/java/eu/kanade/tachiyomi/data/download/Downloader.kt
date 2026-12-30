@@ -68,6 +68,8 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.util.Locale
+import eu.kanade.tachiyomi.data.download.size.SourcePageSizeTracker
+import uy.kohesive.injekt.injectLazy
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -447,6 +449,9 @@ class Downloader(
 
             DiskUtil.createNoMediaFile(tmpDir, context)
 
+            // KMK -->
+            recordDownloadedChapterSize(download)
+            // KMK <--
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -778,6 +783,27 @@ class Downloader(
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
+
+    // KMK -->
+    private val sourcePageSizeTracker: SourcePageSizeTracker by injectLazy()
+    private val kmkSizeDownloadProvider: DownloadProvider by injectLazy()
+
+    private fun recordDownloadedChapterSize(download: Download) {
+        runCatching {
+            val file = kmkSizeDownloadProvider.findChapterDir(download.chapter.name, download.chapter.scanlator, download.chapter.url, download.manga.ogTitle, download.source) ?: return
+            val bytes = if (file.isFile) {
+                file.length()
+            } else {
+                file.listFiles().orEmpty().sumOf { it.length() }
+            }
+            sourcePageSizeTracker.record(
+                sourceId = download.source.id,
+                chapterBytes = bytes,
+                pageCount = download.pages.orEmpty().size,
+            )
+        }
+    }
+    // KMK <--
 }
 
 // Arbitrary minimum required space to start a download: 200 MB
