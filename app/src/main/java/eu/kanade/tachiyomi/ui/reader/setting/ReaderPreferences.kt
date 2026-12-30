@@ -310,6 +310,14 @@ class ReaderPreferences(
         const val CACHE_TO_DISK = 2
     }
 
+    // KMK -->
+    fun webtoonRamPreloadEnabled() = preferenceStore.getBoolean("webtoon_ram_preload_enabled", true)
+
+    fun webtoonPreloadRadius() = preferenceStore.getInt("webtoon_preload_radius", 20)
+
+    fun webtoonRamCacheMb() = preferenceStore.getInt("webtoon_ram_cache_mb", 512)
+    // KMK <--
+
     companion object {
         const val WEBTOON_PADDING_MIN = 0
         const val WEBTOON_PADDING_MAX = 25

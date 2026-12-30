@@ -340,4 +340,17 @@
     <string name="pref_chapter_size_clear_stats_summary">Reset saved per-source average page sizes used for fallback estimates</string>
     <string name="chapter_size_stats_cleared">Cleared learned source size averages</string>
     <!-- KMK -->
+    <!-- KMK -->
+    <string name="pref_category_webtoon_ram_preload">Webtoon RAM preload (zero SSD writes)</string>
+    <string name="pref_webtoon_ram_preload_enable">Keep nearby decoded images in RAM</string>
+    <string name="pref_webtoon_ram_preload_enable_summary">Pre-decodes AVIF/complex pages into RAM for instant scrolling back and forth without writing to storage</string>
+    <string name="pref_webtoon_preload_radius">Preload window (each direction)</string>
+    <string name="pref_webtoon_preload_radius_10">±10 pages (21 total)</string>
+    <string name="pref_webtoon_preload_radius_20">±20 pages (41 total, recommended)</string>
+    <string name="pref_webtoon_preload_radius_30">±30 pages (61 total)</string>
+    <string name="pref_webtoon_ram_budget">RAM cache budget</string>
+    <string name="pref_webtoon_ram_budget_256">256 MB</string>
+    <string name="pref_webtoon_ram_budget_512">512 MB (recommended for 8 GB RAM)</string>
+    <string name="pref_webtoon_ram_budget_768">768 MB (aggressive)</string>
+    <!-- KMK -->
 </resources>

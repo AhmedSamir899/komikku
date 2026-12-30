@@ -123,8 +123,11 @@ object SettingsReaderScreen : SearchableSettings {
             getAvifGroup(readerPreferences = readerPref),
             // KMK <--
             getForkSettingsGroup(readerPreferences = readerPref),
-            // SY <--
-        )
+            // SY <--,
+        // KMK -->
+        getWebtoonRamPreloadGroup(),
+        // KMK <--
+    )
     }
 
     @Composable
@@ -770,4 +773,39 @@ object SettingsReaderScreen : SearchableSettings {
         )
     }
     // SY <--
+
+    // KMK -->
+    @Composable
+    private fun getWebtoonRamPreloadGroup(): Preference.PreferenceGroup {
+        val readerPreferences = remember { Injekt.get<ReaderPreferences>() }
+        return Preference.PreferenceGroup(
+            title = stringResource(KMR.strings.pref_category_webtoon_ram_preload),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.webtoonRamPreloadEnabled(),
+                    title = stringResource(KMR.strings.pref_webtoon_ram_preload_enable),
+                    subtitle = stringResource(KMR.strings.pref_webtoon_ram_preload_enable_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.webtoonPreloadRadius(),
+                    entries = persistentMapOf(
+                        10 to stringResource(KMR.strings.pref_webtoon_preload_radius_10),
+                        20 to stringResource(KMR.strings.pref_webtoon_preload_radius_20),
+                        30 to stringResource(KMR.strings.pref_webtoon_preload_radius_30),
+                    ),
+                    title = stringResource(KMR.strings.pref_webtoon_preload_radius),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.webtoonRamCacheMb(),
+                    entries = persistentMapOf(
+                        256 to stringResource(KMR.strings.pref_webtoon_ram_budget_256),
+                        512 to stringResource(KMR.strings.pref_webtoon_ram_budget_512),
+                        768 to stringResource(KMR.strings.pref_webtoon_ram_budget_768),
+                    ),
+                    title = stringResource(KMR.strings.pref_webtoon_ram_budget),
+                ),
+            ),
+        )
+    }
+    // KMK <--
 }

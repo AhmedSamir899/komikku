@@ -191,11 +191,52 @@ class WebtoonPageHolder(
     private suspend fun setImage() {
         progressIndicator.setProgress(0)
 
-        val streamFn = page?.stream ?: return
+        val currentPage = page ?: return
+        val streamFn = currentPage.stream ?: return
+        val cropBorders =
+            (viewer.config.imageCropBorders && viewer.isContinuous) ||
+                (viewer.config.continuousCropBorders && !viewer.isContinuous)
+        val canUseBitmapFastPath =
+            !cropBorders &&
+                !viewer.config.dualPageRotateToFit &&
+                !viewer.config.dualPageSplit
 
         try {
+            // KMK -->
+            val cachedEntry = if (canUseBitmapFastPath) {
+                viewer.fastPageCache.get(currentPage)
+            } else {
+                null
+            }
+            if (cachedEntry is WebtoonFastPageCache.CacheEntry.BitmapEntry && !cachedEntry.bitmap.isRecycled) {
+                withUIContext {
+                    frame.setImage(
+                        CachedBitmapDrawable(context.resources, cachedEntry.bitmap),
+                        ReaderPageImageView.Config(
+                            zoomDuration = viewer.config.doubleTapAnimDuration,
+                            minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
+                            cropBorders = false,
+                        ),
+                    )
+                    removeErrorLayout()
+                }
+                return
+            }
+            // KMK <--
+
             val (source, isAnimated) = withIOContext {
-                val source = streamFn().use { process(Buffer().readFrom(it)) }
+                // KMK -->
+                val rawBytes = if (cachedEntry is WebtoonFastPageCache.CacheEntry.PngBytesEntry) {
+                    cachedEntry.bytes
+                } else {
+                    streamFn().use { it.readBytes() }.also { bytes ->
+                        if (canUseBitmapFastPath) {
+                            viewer.fastPageCache.cacheAsyncIfInWindow(currentPage, bytes)
+                        }
+                    }
+                }
+                val source = process(Buffer().write(rawBytes))
+                // KMK <--
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 Pair(source, isAnimated)
             }
@@ -206,9 +247,7 @@ class WebtoonPageHolder(
                     ReaderPageImageView.Config(
                         zoomDuration = viewer.config.doubleTapAnimDuration,
                         minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
-                        cropBorders =
-                        (viewer.config.imageCropBorders && viewer.isContinuous) ||
-                            (viewer.config.continuousCropBorders && !viewer.isContinuous),
+                        cropBorders = cropBorders,
                     ),
                 )
                 removeErrorLayout()

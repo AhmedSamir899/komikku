@@ -57,6 +57,7 @@ import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.CachedBitmapDrawable
 
 /**
  * A wrapper view for showing page image.
@@ -367,7 +368,15 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
         when (data) {
             is BitmapDrawable -> {
-                setImage(ImageSource.bitmap(data.bitmap))
+                // KMK -->
+                setImage(
+                    if (data is CachedBitmapDrawable) {
+                        ImageSource.cachedBitmap(data.bitmap)
+                    } else {
+                        ImageSource.bitmap(data.bitmap)
+                    },
+                )
+                // KMK <--
                 isVisible = true
             }
             is BufferedSource -> {

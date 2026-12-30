@@ -44,6 +44,10 @@ class WebtoonViewer(
     private val readerPreferences: ReaderPreferences = Injekt.get(),
     // KMK <--
 ) : Viewer {
+    // KMK -->
+    val fastPageCache: WebtoonFastPageCache by lazy { WebtoonFastPageCache(activity) }
+    // KMK <--
+
 
     val downloadManager: DownloadManager by injectLazy()
 
@@ -253,6 +257,9 @@ class WebtoonViewer(
     override fun destroy() {
         super.destroy()
         scope.cancel()
+            // KMK -->
+        fastPageCache.destroy()
+        // KMK <--
     }
 
     /**
@@ -263,6 +270,9 @@ class WebtoonViewer(
         val pages = page.chapter.pages ?: return
         logcat { "onPageSelected: ${page.number}/${pages.size}" }
         activity.onPageSelected(page)
+        // KMK -->
+        fastPageCache.onCenterPageChanged(adapter.items, page)
+        // KMK <--
 
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5
@@ -450,4 +460,6 @@ class WebtoonViewer(
 }
 
 // Double the cache size to reduce rebinds/recycles incurred by the extra layout space on scroll direction changes
-private const val RECYCLER_VIEW_CACHE_SIZE = 4
+// KMK -->
+private const val RECYCLER_VIEW_CACHE_SIZE = 12
+// KMK <--
