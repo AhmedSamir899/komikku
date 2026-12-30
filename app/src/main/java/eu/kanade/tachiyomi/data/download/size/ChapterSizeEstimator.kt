@@ -88,7 +88,7 @@ class ChapterSizeEstimator(
         var usedCachedPages = false
         val pages = try {
             val cached = if (!forceRefresh) {
-                runCatching { chapterCache.getPageListFromCache(sChapter) }.getOrNull()
+                runCatching { chapterCache.getPageListFromCache(chapter) }.getOrNull()
             } else {
                 null
             }
@@ -98,7 +98,7 @@ class ChapterSizeEstimator(
             } else {
                 source.getPageList(sChapter).also { fetched ->
                     if (fetched.isNotEmpty()) {
-                        runCatching { chapterCache.putPageListToCache(sChapter, fetched) }
+                        runCatching { chapterCache.putPageListToCache(chapter, fetched) }
                     }
                 }
             }
@@ -131,7 +131,7 @@ class ChapterSizeEstimator(
         if (result.expired && usedCachedPages) {
             val freshPages = source.getPageList(sChapter)
             if (freshPages.isNotEmpty()) {
-                runCatching { chapterCache.putPageListToCache(sChapter, freshPages) }
+                runCatching { chapterCache.putPageListToCache(chapter, freshPages) }
                 val freshIndices = if (mode == SizeEstimateMode.SAMPLE_HEAD) {
                     pickSampleIndices(freshPages.size, maxSamples = 3)
                 } else {
