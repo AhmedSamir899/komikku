@@ -26,7 +26,6 @@ import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -100,12 +99,36 @@ class WebViewActivity : BaseActivity() {
         }
         // AM (DISCORD) -->
         with(DiscordRPCService) {
-            discordScope.launchIO { setScreen(this@WebViewActivity, DiscordScreen.WEBVIEW) }
+            // KMK -->
+            requestScreen(this@WebViewActivity, DiscordScreen.WEBVIEW)
+            // KMK <--
         }
         // <-- AM (DISCORD)
     }
 
     // AM (DISCORD) -->
+    // KMK -->
+    private var leftOnDiscord = false
+
+    override fun onPause() {
+        if (isFinishing) leaveOnDiscord()
+        super.onPause()
+    }
+
+    private fun leaveOnDiscord() {
+        // onDestroy can come long after onPause, when another screen or the reader was already opened
+        if (leftOnDiscord) return
+        leftOnDiscord = true
+        // KMK <--
+        with(DiscordRPCService) {
+            // KMK -->
+            requestScreen(this@WebViewActivity)
+            // KMK <--
+        }
+        // KMK -->
+    }
+    // KMK <--
+
     override fun onDestroy() {
         // KMK -->
         // Only notify closure when actually finishing so rotation doesn't fail the solve
@@ -115,10 +138,8 @@ class WebViewActivity : BaseActivity() {
                 captchaAutoResolveCoordinator.notifyResolveClosed(key, assistUrl)
             }
         }
+        leaveOnDiscord()
         // KMK <--
-        with(DiscordRPCService) {
-            discordScope.launchIO { setScreen(this@WebViewActivity) }
-        }
         super.onDestroy()
     }
     // <-- AM (DISCORD)

@@ -87,7 +87,6 @@ import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
-import eu.kanade.tachiyomi.source.isIncognitoModeEnabled
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.source.online.all.Lanraragi
@@ -622,7 +621,7 @@ private fun MangaScreenSmallImpl(
                             sourceName = remember { state.source.getNameForMangaInfo(state.mergedData?.sources) },
                             isStubSource = remember { state.source is StubSource },
                             // KMK -->
-                            isSourceIncognito = remember { state.source.isIncognitoModeEnabled() },
+                            isSourceIncognito = remember(state.source, state.mergedData) { state.isSourceIncognito() },
                             // KMK <--
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
@@ -1074,7 +1073,7 @@ private fun MangaScreenLargeImpl(
                             sourceName = remember { state.source.getNameForMangaInfo(state.mergedData?.sources) },
                             isStubSource = remember { state.source is StubSource },
                             // KMK -->
-                            isSourceIncognito = remember { state.source.isIncognitoModeEnabled() },
+                            isSourceIncognito = remember(state.source, state.mergedData) { state.isSourceIncognito() },
                             // KMK <--
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,

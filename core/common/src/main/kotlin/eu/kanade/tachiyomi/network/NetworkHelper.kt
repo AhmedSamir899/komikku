@@ -11,6 +11,7 @@ import okhttp3.Interceptor
 import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
+import eu.kanade.tachiyomi.network.interceptor.isAndroidChrome
 import exh.log.EHLogLevel
 import logcat.LogPriority
 import okhttp3.Cache
@@ -128,10 +129,19 @@ import kotlin.random.Random
         // KMK <--
 
         // KMK -->
+        builder.addNetworkInterceptor(WebViewProxy.okHttpAddressRecorder)
+        // KMK <--
+
+        // KMK -->
         if (EHLogLevel.isExtraLogging()) {
             // KMK <--
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
+                // KMK -->
+                // These carry the Discord and tracker login tokens, Kavita sends its API key in the URL
+                redactHeader("Authorization")
+                redactQueryParams("access_token", "api_key", "apiKey")
+                // KMK <--
             }
             builder.addNetworkInterceptor(httpLoggingInterceptor)
         }
@@ -161,6 +171,7 @@ import kotlin.random.Random
                     context = context,
                     cookieManager = cookieJar,
                     defaultUserAgentProvider = ::defaultUserAgentProvider,
+                    androidUserAgentProvider = ::androidUserAgentProvider,
                     networkPreferences = preferences,
                     solveCoordinator = cloudflareSolveCoordinator,
                     hostCooldown = cloudflareHostCooldown,
@@ -184,6 +195,7 @@ import kotlin.random.Random
                 context = context,
                 cookieManager = cookieJar,
                 defaultUserAgentProvider = ::defaultUserAgentProvider,
+                androidUserAgentProvider = ::androidUserAgentProvider,
                 networkPreferences = preferences,
                 solveCoordinator = cloudflareSolveCoordinator,
                 hostCooldown = cloudflareHostCooldown,
@@ -287,6 +299,13 @@ import kotlin.random.Random
         get() = client
 
     fun defaultUserAgentProvider() = preferences.defaultUserAgent.get().trim()
+
+    // KMK -->
+    /** The default user agent, or the one the app comes with if the user changed it to another browser's. */
+    private fun androidUserAgentProvider(): String {
+        return defaultUserAgentProvider().takeIf(::isAndroidChrome) ?: preferences.defaultUserAgent.defaultValue()
+    }
+    // KMK <--
 
     companion object {
         // KMK -->
