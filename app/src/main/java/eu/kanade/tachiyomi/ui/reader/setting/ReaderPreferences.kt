@@ -16,7 +16,9 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 
 class ReaderPreferences(
-    preferenceStore: PreferenceStore,
+    // KMK -->
+    private val preferenceStore: PreferenceStore,
+    // KMK <--
 ) {
 
     // region General
