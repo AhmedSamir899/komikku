@@ -315,9 +315,9 @@ class ReaderPreferences(
     // KMK -->
     fun webtoonRamPreloadEnabled() = preferenceStore.getBoolean("webtoon_ram_preload_enabled", true)
 
-    fun webtoonPreloadRadius() = preferenceStore.getInt("webtoon_preload_radius", 20)
+    fun webtoonPreloadRadius() = preferenceStore.getInt("webtoon_preload_radius", 60)
 
-    fun webtoonRamCacheMb() = preferenceStore.getInt("webtoon_ram_cache_mb", 512)
+    fun webtoonRamCacheMb() = preferenceStore.getInt("webtoon_ram_cache_mb", 1024)
     // KMK <--
 
     companion object {

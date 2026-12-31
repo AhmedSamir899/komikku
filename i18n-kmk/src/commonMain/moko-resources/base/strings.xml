@@ -346,11 +346,14 @@
     <string name="pref_webtoon_ram_preload_enable_summary">Pre-decodes AVIF/complex pages into RAM for instant scrolling back and forth without writing to storage</string>
     <string name="pref_webtoon_preload_radius">Preload window (each direction)</string>
     <string name="pref_webtoon_preload_radius_10">±10 pages (21 total)</string>
-    <string name="pref_webtoon_preload_radius_20">±20 pages (41 total, recommended)</string>
+    <string name="pref_webtoon_preload_radius_20">±20 pages (41 total)</string>
     <string name="pref_webtoon_preload_radius_30">±30 pages (61 total)</string>
+    <string name="pref_webtoon_preload_radius_60">±60 pages (121 total, recommended)</string>
     <string name="pref_webtoon_ram_budget">RAM cache budget</string>
     <string name="pref_webtoon_ram_budget_256">256 MB</string>
-    <string name="pref_webtoon_ram_budget_512">512 MB (recommended for 8 GB RAM)</string>
-    <string name="pref_webtoon_ram_budget_768">768 MB (aggressive)</string>
+    <string name="pref_webtoon_ram_budget_512">512 MB</string>
+    <string name="pref_webtoon_ram_budget_768">768 MB</string>
+    <string name="pref_webtoon_ram_budget_1024">1024 MB (recommended for 8 GB RAM)</string>
+    <string name="pref_webtoon_ram_budget_1536">1536 MB (aggressive)</string>
     <!-- KMK -->
 </resources>
